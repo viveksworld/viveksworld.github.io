@@ -445,6 +445,11 @@
         margin: 0; padding: 16px 0 22px; border-top: 1px solid var(--line);
       }
 
+      /* ---------- Writing ---------- */
+      .writing-more { margin: 24px 0 0; }
+      .writing-more a { font-weight: 600; font-size: 16.5px; text-decoration: none; }
+      .writing-more a:hover { color: var(--hover-blue); text-decoration: underline; text-underline-offset: 4px; }
+
       /* ---------- Contact ---------- */
       .contact { text-align: center; padding: 160px 0; }
       .contact .kicker { justify-content: center; }
@@ -565,7 +570,7 @@
           <a href="#journey">Journey</a>
           <a href="#technical">Technical</a>
           <a href="#recognition">Recognition</a>
-          <a href="/writing/#top">Writing</a>
+          <a href="#writing">Writing</a>
           <a href="#contact">Connect</a>
         </nav>
       </div>
@@ -975,10 +980,20 @@
         </div>
       </section>
 
-      <!-- ============ 07 CONTACT ============ -->
+      <!-- ============ 07 WRITING ============ -->
+      <section id="writing">
+        <div class="wrap">
+          <p class="kicker reveal"><span class="num">07</span> Writing</p>
+          <h2 class="reveal">Writing</h2>
+          <p class="section-lede reveal" style="margin-bottom:28px;">I write about the technology I build with — what it does, how it works, and what I learned building on it.</p>
+          <p class="writing-more reveal" style="margin-top:0;"><a href="/writing/#top">Read my articles →</a></p>
+        </div>
+      </section>
+
+      <!-- ============ 08 CONTACT ============ -->
       <section id="contact" class="contact band">
         <div class="wrap">
-          <p class="kicker reveal"><span class="num">07</span> Connect</p>
+          <p class="kicker reveal"><span class="num">08</span> Connect</p>
           <h2 class="reveal">Let's build what comes <span class="grad">next.</span></h2>
           <p class="reveal">Always glad to talk about enterprise data platforms, cloud, AI, intelligent automation, and engineering solutions.</p>
           <div class="cta-row reveal">
@@ -1105,7 +1120,7 @@
               }
             });
           }, { rootMargin: "-38% 0px -55% 0px" });
-          ["work", "impact", "think", "journey", "technical", "recognition", "contact"].forEach(function (id) {
+          ["work", "impact", "think", "journey", "technical", "recognition", "writing", "contact"].forEach(function (id) {
             var s = document.getElementById(id);
             if (s) { spyObs.observe(s); }
           });
