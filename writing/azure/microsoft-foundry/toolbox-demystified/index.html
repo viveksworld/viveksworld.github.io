@@ -14,6 +14,7 @@
         --card-border: #1c2f47;
         --blue: #60a5fa;
         --green: #34d399;
+        --warn: #fbbf24;
         --text: #f5f7fb;
         --muted: #a8b5c9;
         --line: rgba(255, 255, 255, 0.08);
@@ -192,13 +193,24 @@
       }
       .byline a:hover { color: var(--blue); border-bottom-color: var(--blue); }
       .preview-note {
+        font-size: 0.88rem;
         color: var(--muted);
-        font-size: 0.875rem;
+        border: 1px solid rgba(251, 191, 36, 0.4);
+        border-radius: 9px;
+        padding: 0.7rem 0.95rem;
+        margin: 1rem 0 2.5rem;
         line-height: 1.6;
-        margin: 0 0 2.5rem;
-        max-width: 44rem;
       }
-      .preview-note strong { color: var(--text); font-weight: 600; }
+      .preview-note strong { color: var(--warn); }
+      .preview-note code {
+        font-family: var(--mono);
+        font-size: 0.86em;
+        background: #0a1526;
+        border: 1px solid var(--card-border);
+        border-radius: 5px;
+        padding: 0.08em 0.38em;
+        color: #cfe3ff;
+      }
 
       .intro {
         font-size: 1.125rem;
@@ -348,11 +360,7 @@
           By <a href="https://www.linkedin.com/in/vivek-nagarajan-92801236/" target="_blank" rel="noopener">Vivek Nagarajan</a>
           &nbsp;·&nbsp; Last reviewed December 2026
         </p>
-        <p class="preview-note">
-          <strong>Preview items this series touches:</strong> skills in a Toolbox, the tool-call and
-          tool-response guardrail points, AgentOnBehalfOfUser, and the AgentBlueprint endpoint scheme.
-          Everything else described here is generally available.
-        </p>
+        <p class="preview-note"><strong>Preview items this article touches:</strong> Skills in a Toolbox, Tool call and Tool response guardrails, AgentOnBehalfOfUser, AgentBlueprint OAuth scheme. Everything else described here is generally available.</p>
       </header>
 
       <div class="tldr">
