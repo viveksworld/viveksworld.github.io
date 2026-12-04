@@ -1,0 +1,891 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="description" content="Part 4 of Microsoft Foundry Toolbox – Demystified: how the Toolbox calls a tool and whose identity the tool sees, how guardrails check that traffic, and how Tool Search keeps a large Toolbox out of the model's context." />
+    <meta name="author" content="Vivek Nagarajan" />
+    <meta property="og:type" content="article" />
+    <meta property="og:title" content="Microsoft Foundry Toolbox – Demystified, Part 4: Discovery, Guardrails and Invocation" />
+    <meta property="og:description" content="How the Toolbox calls a tool, how guardrails check that traffic, and how Tool Search finds the right tool." />
+    <meta property="article:author" content="Vivek Nagarajan" />
+    <meta property="article:modified_time" content="2026-12-02" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Microsoft Foundry Toolbox – Demystified, Part 4: Discovery, Guardrails and Invocation" />
+    <meta name="theme-color" content="#07111f" />
+    <link rel="icon" href="data:," />
+    <title>Microsoft Foundry Toolbox – Demystified, Part 4: Discovery, Guardrails and Invocation</title>
+    <style>
+      :root{
+        --bg:#07111f; --bg-raise:#0a1729; --card:#0d1a2d; --card-line:#1c2f4a;
+        --blue:#60a5fa; --green:#34d399; --red:#f87171; --text:#f5f7fb; --muted:#a8b5c9; --faint:#7186a3;
+        --code-bg:#0a1526; --warn:#fbbf24;
+        --serif:Georgia,"Iowan Old Style","Times New Roman",serif;
+        --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+        --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
+        --line:rgba(255,255,255,.08); --line-strong:rgba(255,255,255,.14); --nav-wrap:1120px;
+      }
+      *{box-sizing:border-box} html{scroll-behavior:smooth}
+      body{margin:0;padding-top:64px;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:1.0625rem;line-height:1.75;-webkit-font-smoothing:antialiased}
+      ::selection{background:rgba(96,165,250,.35)}
+      #progress{position:fixed;top:0;left:0;height:2px;width:0%;background:linear-gradient(90deg,var(--blue),var(--green));z-index:100}
+      .wrap{max-width:46rem;margin:0 auto;padding:0 1.25rem}
+      .wide{max-width:62rem;margin:0 auto;padding:0 1.25rem}
+      a:focus-visible{outline:2px solid var(--blue);outline-offset:3px;border-radius:2px}
+      /* Site nav — frozen profile header, as on the series landing page */
+      header.site-nav{position:fixed;top:0;left:0;right:0;z-index:50;background:transparent;border-bottom:1px solid transparent;transition:background-color .25s ease,border-color .25s ease}
+      header.site-nav.scrolled{background:rgba(7,17,31,.82);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-bottom-color:var(--line)}
+      .nav-inner{max-width:var(--nav-wrap);margin:0 auto;padding:0 24px;display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:64px;position:relative}
+      .brand{font-family:var(--mono);font-weight:700;font-size:13.5px;color:var(--text);text-decoration:none;letter-spacing:.14em;text-transform:uppercase;white-space:nowrap;flex:1 1 auto;min-width:0;line-height:1.5;display:inline-flex;align-items:baseline;gap:8px}
+      .brand .brand-name{font-weight:700;font-size:13.5px}
+      .brand .brand-meta{font-weight:400;color:var(--muted);font-size:11px;letter-spacing:.12em}
+      nav.main-nav{display:flex;flex-wrap:nowrap;gap:4px 16px;flex:none}
+      nav.main-nav a{font-family:var(--mono);color:var(--muted);text-decoration:none;font-size:12.5px;font-weight:500;letter-spacing:.05em;white-space:nowrap;padding:10px 2px;min-height:40px;display:inline-flex;align-items:center;box-shadow:inset 0 -2px 0 transparent;transition:color .2s ease,box-shadow .2s ease}
+      nav.main-nav a:hover{color:var(--text)}
+      nav.main-nav a.active{color:var(--text);box-shadow:inset 0 -2px 0 var(--green)}
+      .nav-toggle{display:none;background:none;border:1px solid var(--line-strong);border-radius:10px;width:44px;height:44px;cursor:pointer;padding:0;align-items:center;justify-content:center;flex:none}
+      .nav-toggle svg{display:block}
+      @media(max-width:1080px) and (min-width:901px){nav.main-nav{gap:4px 12px}nav.main-nav a{font-size:12px}.brand .brand-name{font-size:12.5px}.brand .brand-meta{font-size:10px}}
+      @media(max-width:900px){.brand{font-size:11.5px;white-space:normal;line-height:1.5;letter-spacing:.12em}.brand .brand-name{font-size:11.5px}.brand .brand-meta{font-size:9.5px;letter-spacing:.1em}.nav-toggle{display:inline-flex}nav.main-nav{display:none;position:absolute;top:100%;left:0;right:0;flex-direction:column;flex-wrap:nowrap;gap:0;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 24px 18px}nav.main-nav.open{display:flex}nav.main-nav a{padding:12px 2px;font-size:13.5px;white-space:normal}}
+      @media(max-width:560px){.brand{font-size:10.5px;line-height:1.5;letter-spacing:.1em}.brand .brand-name{font-size:10.5px}.brand .brand-meta{font-size:8.5px;letter-spacing:.08em}}
+      .byline a,footer a{color:inherit;text-decoration:none}
+      .byline a:hover,footer a:hover,.byline a:focus-visible,footer a:focus-visible{text-decoration:underline;text-underline-offset:3px}
+      /* Breadcrumb */
+      .breadcrumb{font-family:var(--mono);font-size:.8125rem;letter-spacing:.02em;color:var(--muted);margin:1.5rem 0 0}
+      .breadcrumb ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;align-items:center}
+      .breadcrumb li{display:flex;align-items:center}
+      .breadcrumb li+li::before{content:"›";margin:0 .45rem;color:var(--muted);opacity:.7}
+      .breadcrumb a{color:var(--muted);text-decoration:none;display:inline-flex;align-items:center;min-height:2.25rem;padding:.25rem .1rem}
+      .breadcrumb a:hover{color:var(--blue);text-decoration:underline}
+      .breadcrumb [aria-current="page"]{color:var(--text);display:inline-flex;align-items:center;min-height:2.25rem;padding:.25rem .1rem}
+      .hero{padding:3.5rem 0 2.5rem}
+      .kicker{font-family:var(--mono);font-size:.72rem;letter-spacing:.22em;color:var(--blue);text-transform:uppercase;margin:0 0 1.2rem}
+      h1{font-family:var(--serif);font-weight:600;font-size:2.6rem;line-height:1.18;letter-spacing:-.01em;margin:0 0 1.3rem}
+      .grad{background:linear-gradient(92deg,#fff 0%,var(--blue) 55%,var(--green) 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+      .byline{display:flex;flex-wrap:wrap;gap:.4rem 1.4rem;align-items:center;border-top:1px solid var(--card-line);border-bottom:1px solid var(--card-line);padding:.85rem 0;font-size:.92rem;color:var(--muted)}
+      .byline strong{color:var(--text)} .byline .dot{color:var(--faint)}
+      nav.toc{margin:2.2rem 0 0;background:var(--bg-raise);border:1px solid var(--card-line);border-radius:10px;padding:1.1rem 1.3rem 1.2rem}
+      nav.toc p{font-family:var(--mono);font-size:.68rem;letter-spacing:.18em;color:var(--faint);text-transform:uppercase;margin:0 0 .5rem}
+      nav.toc ol{margin:0;padding:0;list-style:none;counter-reset:toc}
+      nav.toc li{counter-increment:toc}
+      nav.toc a{display:flex;gap:.8rem;align-items:baseline;color:var(--muted);text-decoration:none;padding:.42rem .2rem;min-height:2.25rem;font-size:.98rem}
+      nav.toc a::before{content:counter(toc,decimal-leading-zero);font-family:var(--mono);font-size:.72rem;color:var(--blue)}
+      nav.toc a:hover{color:var(--text)}
+      section{padding:2.6rem 0 0;scroll-margin-top:5.25rem}
+      .sec-label{font-family:var(--mono);font-size:.7rem;letter-spacing:.2em;color:var(--green);text-transform:uppercase;margin:0 0 .6rem}
+      h2{font-family:var(--serif);font-weight:600;font-size:1.85rem;line-height:1.25;margin:0 0 1rem}
+      h3{font-family:var(--serif);font-weight:600;font-size:1.28rem;line-height:1.35;margin:2rem 0 .6rem}
+      p{margin:0 0 1.15rem}
+      a{color:var(--blue);text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(96,165,250,.45)}
+      strong{color:var(--text);font-weight:650} em{color:var(--text)}
+      ul,ol.body-list{margin:0 0 1.15rem;padding-left:1.3rem} li{margin-bottom:.45rem} li::marker{color:var(--blue)}
+      code{font-family:var(--mono);font-size:.86em;background:var(--code-bg);border:1px solid var(--card-line);border-radius:5px;padding:.08em .38em;color:#cfe3ff}
+      .muted{color:var(--muted)} .small{font-size:.92rem}
+      .callout{background:var(--card);border:1px solid var(--card-line);border-radius:10px;padding:1.15rem 1.3rem;margin:1.6rem 0}
+      .callout p:last-child{margin-bottom:0}
+      .callout .c-label{font-family:var(--mono);font-size:.66rem;letter-spacing:.18em;text-transform:uppercase;color:var(--blue);margin:0 0 .5rem}
+      .callout.green .c-label{color:var(--green)} .callout.warn{border-color:rgba(251,191,36,.4)} .callout.warn .c-label{color:var(--warn)}
+      blockquote{margin:1.6rem 0;padding:.4rem 0 .4rem 1.2rem;border-left:3px solid var(--green);color:var(--muted);font-size:1.02rem}
+      blockquote p{margin:0 0 .6rem} blockquote .b-label{font-family:var(--mono);font-size:.66rem;letter-spacing:.16em;text-transform:uppercase;color:var(--green);margin-bottom:.5rem}
+      figure.diagram{margin:2rem 0;background:var(--card);border:1px solid var(--card-line);border-radius:12px;padding:1.4rem 1.3rem 1.2rem}
+      figcaption{font-size:.88rem;color:var(--faint);margin-top:1.1rem;line-height:1.55} figcaption strong{color:var(--muted)}
+      /* Flow boxes — one palette everywhere: agent = blue, Toolbox/platform = green, tools/user/developer = neutral */
+      .flow{display:flex;align-items:stretch;gap:0}
+      .fbox{flex:1;background:var(--bg-raise);border:1px solid var(--card-line);border-radius:9px;padding:.85rem .9rem;min-width:0}
+      .fbox h4{font-family:var(--mono);font-size:.68rem;letter-spacing:.14em;text-transform:uppercase;color:var(--blue);margin:0 0 .45rem;font-weight:600}
+      .fbox.green h4{color:var(--green)} .fbox.neutral h4{color:var(--faint)}
+      .fbox.boundary h4{color:var(--green)}
+      .fbox p{font-size:.86rem;line-height:1.5;color:var(--muted);margin:0 0 .35rem} .fbox p:last-child{margin-bottom:0}
+      .fbox .big{font-family:var(--serif);font-size:1rem;color:var(--text);line-height:1.4}
+      .farrow{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 .45rem;flex:0 0 auto}
+      .farrow .arr{color:var(--blue);font-size:1.15rem;line-height:1}
+      .farrow .lbl{font-family:var(--mono);font-size:.7rem;letter-spacing:.06em;color:var(--faint);text-align:center;margin-top:.3rem;max-width:5.2rem;line-height:1.45}
+      .stack{display:flex;flex-direction:column;gap:.5rem}
+      .mini{background:var(--bg-raise);border:1px solid var(--card-line);border-radius:8px;padding:.6rem .8rem;font-size:.86rem;color:var(--muted);line-height:1.5}
+      .mini strong{font-size:.9rem}
+      .pipe{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+      .chip{font-family:var(--mono);font-size:.74rem;background:var(--bg-raise);border:1px solid var(--card-line);border-radius:999px;padding:.42rem .8rem;color:var(--text)}
+      .chip small{display:block;font-size:.7rem;color:var(--faint);letter-spacing:.04em}
+      .chip.on{border-color:rgba(52,211,153,.55);color:var(--green)} .pipe .arr{color:var(--blue)}
+      .tbl-wrap{margin:1.6rem 0;border:1px solid var(--card-line);border-radius:12px;overflow:hidden}
+      table{width:100%;border-collapse:collapse;font-size:.95rem}
+      caption{text-align:left;font-family:var(--mono);font-size:.68rem;letter-spacing:.16em;text-transform:uppercase;color:var(--faint);padding:.9rem 1.1rem .2rem}
+      th,td{text-align:left;vertical-align:top;padding:.8rem 1.1rem;line-height:1.55}
+      thead th{font-family:var(--mono);font-size:.68rem;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);border-bottom:1px solid var(--card-line);background:var(--bg-raise)}
+      tbody tr{border-bottom:1px solid rgba(28,47,74,.6)} tbody tr:last-child{border-bottom:none}
+      td{color:var(--muted)} td:first-child{color:var(--text)} td code{white-space:nowrap}
+      /* Section 6 endpoints table — fixed layout with set column widths, so
+         the long endpoint addresses wrap inside their own column instead of
+         forcing that column wide and squeezing the other columns into tall,
+         mostly-empty rows. Padding is slightly tighter than the other tables. */
+      .version-tbl table{table-layout:fixed}
+      .version-tbl th,.version-tbl td{padding:.65rem .85rem}
+      .version-tbl th:nth-child(1){width:17%} .version-tbl th:nth-child(2){width:37%}
+      .version-tbl th:nth-child(3){width:21%} .version-tbl th:nth-child(4){width:25%}
+      .version-tbl td code{white-space:normal;overflow-wrap:anywhere;word-break:break-word}
+      .takeaways{background:var(--card);border:1px solid var(--card-line);border-radius:12px;padding:1.4rem 1.5rem;margin:2rem 0}
+      .takeaways h3{margin-top:0} .takeaways ol{margin:0;padding-left:1.25rem} .takeaways li{margin-bottom:.55rem;color:var(--muted)} .takeaways li::marker{color:var(--blue);font-family:var(--mono);font-size:.8rem}
+      .sources{font-size:.92rem;color:var(--muted)} .sources li{margin-bottom:.5rem}
+      footer{margin-top:3.5rem;border-top:1px solid var(--card-line);padding:1.6rem 0 2.6rem} footer p{font-size:.88rem;color:var(--faint);margin:0 0 .4rem} footer p:last-child{margin-bottom:0}
+      .endpoint{font-family:var(--mono);font-size:.8rem;background:var(--code-bg);border:1px solid var(--card-line);border-radius:9px;padding:.9rem 1rem;overflow-wrap:anywhere;line-height:1.7;color:#cfe3ff;margin:1.4rem 0}
+      .endpoint .k{color:var(--green)}
+      .preview-note{font-size:.88rem;color:var(--muted);border:1px solid rgba(251,191,36,.4);border-radius:9px;padding:.7rem .95rem;margin:1rem 0 0;line-height:1.6}
+      .preview-note strong{color:var(--warn)}
+      .preview-tag{display:inline-block;font-family:var(--mono);font-size:.66rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--warn);border:1px solid rgba(251,191,36,.55);border-radius:999px;padding:.14rem .5rem;margin-left:.45rem;vertical-align:.12em;line-height:1.5;white-space:nowrap}
+      .tldr{background:var(--card);border:1px solid var(--card-line);border-radius:10px;padding:1.15rem 1.3rem;margin:1.4rem 0 0}
+      .tldr .c-label{font-family:var(--mono);font-size:.66rem;letter-spacing:.18em;text-transform:uppercase;color:var(--green);margin:0 0 .5rem}
+      .tldr p{margin:0 0 .7rem} .tldr p:last-child{margin-bottom:0}
+      .cmd{font-family:var(--mono);font-size:.8rem;background:var(--code-bg);border:1px solid var(--card-line);border-radius:9px;padding:.85rem 1rem;overflow-wrap:anywhere;line-height:1.7;color:#cfe3ff;margin:.7rem 0 1.1rem;white-space:pre-wrap}
+      /* Problem vs working comparison — red only on the problem side, green only on the working side */
+      .vs{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+      .vs-box{border:1px solid var(--card-line);border-radius:10px;padding:1rem;background:var(--bg-raise)}
+      .vs-box h4{margin:0 0 .6rem;font-family:var(--mono);font-size:.68rem;letter-spacing:.14em;text-transform:uppercase}
+      .vs-box.bad h4{color:var(--red)} .vs-box.good h4{color:var(--green)}
+      .vs-box p{font-size:.88rem;color:var(--muted);line-height:1.55;margin:0 0 .5rem}
+      .chaos{display:flex;flex-wrap:wrap;gap:.4rem;margin:.6rem 0}
+      .chaos span{font-size:.72rem;font-family:var(--mono);border:1px dashed rgba(248,113,113,.5);border-radius:999px;padding:.25rem .55rem;color:var(--muted)}
+      .clean-line{display:flex;align-items:center;gap:.5rem;font-size:.85rem;color:var(--text);margin:.5rem 0}
+      .clean-line i{width:28px;height:28px;border-radius:50%;background:var(--blue);border:1px solid var(--blue);color:#07111f;font-weight:700;display:grid;place-items:center;font-style:normal;font-size:.85rem;flex:0 0 auto}
+      /* Numbered steps — every number the same blue disc, everywhere */
+      .steps{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;align-items:stretch;gap:.4rem}
+      .steps4{display:grid;grid-template-columns:1fr auto 1fr auto 1fr auto 1fr;align-items:stretch;gap:.4rem}
+      .step{background:var(--bg-raise);border:1px solid var(--card-line);border-radius:10px;padding:.9rem;text-align:center}
+      .step .num{width:32px;height:32px;margin:0 auto .5rem;border-radius:50%;background:var(--blue);color:#07111f;font-weight:700;display:grid;place-items:center;font-size:.9rem}
+      .step b{display:block;font-size:.92rem;line-height:1.3;margin-bottom:.3rem}
+      .step p{font-size:.82rem;color:var(--muted);line-height:1.5;margin:0}
+      .step-arr{display:grid;place-items:center;color:var(--blue);font-size:1.2rem}
+      /* Section 1 loop infographic — the ReAct cycle (Reason → Act → Observe →
+         Reason again) drawn as one vertical cycle of six numbered steps.
+         Actor colours follow the article palette: LLM = blue, application =
+         green (the acting platform side), tool and user = neutral.
+         Every number is the same blue disc as the other step diagrams.
+         Memory is drawn inside the flow — carried into the Reason step and
+         updated after Observe — never as a side note. No text below .72rem. */
+      .loop-react{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;margin-bottom:.55rem}
+      .loop-react .ph{font-family:var(--mono);font-size:.78rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;border-radius:999px;padding:.36rem .8rem;background:var(--blue);color:#07111f}
+      .loop-react .ph.again{background:transparent;border:1px solid var(--blue);color:var(--blue)}
+      .loop-react .arr{color:var(--blue);font-size:1.05rem;line-height:1}
+      .loop-react-note{font-size:.84rem;color:var(--muted);line-height:1.55;margin:0 0 1.1rem}
+      .loop-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+      .loop-step{display:flex;gap:.9rem;background:var(--bg-raise);border:1px solid var(--card-line);border-radius:10px;padding:.95rem 1rem}
+      .loop-step.llm{border-color:rgba(96,165,250,.55)}
+      .loop-step.app{border-color:rgba(52,211,153,.5)}
+      .loop-step .num{width:34px;height:34px;border-radius:50%;background:var(--blue);color:#07111f;font-weight:700;display:grid;place-items:center;font-size:.92rem;flex:0 0 auto}
+      .loop-step .body{min-width:0;flex:1}
+      .loop-tags{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin-bottom:.4rem}
+      .loop-phase{font-family:var(--mono);font-size:.72rem;font-weight:700;letter-spacing:.13em;text-transform:uppercase;color:var(--blue)}
+      .loop-step.app .loop-phase{color:var(--green)}
+      .loop-step.neutral .loop-phase{color:var(--faint)}
+      .tag{font-family:var(--mono);font-size:.72rem;font-weight:700;letter-spacing:.06em;border-radius:999px;padding:.24rem .6rem;line-height:1.4}
+      .tag.llm{background:var(--blue);border:1px solid var(--blue);color:#07111f}
+      .tag.app{background:transparent;border:1px solid rgba(52,211,153,.65);color:var(--green)}
+      .tag.neu{background:var(--card);border:1px solid var(--card-line);color:var(--muted)}
+      .tag-arr{color:var(--faint);font-size:.85rem;line-height:1}
+      .loop-step b.title{display:block;font-family:var(--serif);font-size:1.02rem;line-height:1.35;color:var(--text);margin-bottom:.3rem}
+      .loop-step p{font-size:.86rem;color:var(--muted);line-height:1.55;margin:0}
+      .loop-arrow{display:flex;align-items:center;gap:.6rem;padding:.3rem 0 .3rem 1rem;color:var(--blue)}
+      .loop-arrow .arr{font-size:1.1rem;line-height:1}
+      .loop-arrow small{font-family:var(--mono);font-size:.72rem;letter-spacing:.05em;color:var(--faint);line-height:1.45}
+      .loop-mem{background:rgba(52,211,153,.07);border:1px solid rgba(52,211,153,.45);border-radius:9px;padding:.6rem .75rem;margin-top:.65rem}
+      .loop-mem .m-label{font-family:var(--mono);font-size:.72rem;font-weight:700;letter-spacing:.13em;text-transform:uppercase;color:var(--green);display:block;margin-bottom:.25rem}
+      .loop-mem p{font-size:.82rem;color:var(--muted);line-height:1.55;margin:0}
+      .loop-mem p strong{color:var(--text)}
+      .loop-toolchip{display:inline-block;font-family:var(--mono);font-size:.72rem;font-weight:700;letter-spacing:.05em;line-height:1.5;border-radius:999px;padding:.35rem .75rem;margin-top:.6rem;background:rgba(96,165,250,.14);border:1px solid var(--blue);color:var(--text)}
+      .loop-mem.band{margin:0;display:flex;gap:.8rem;align-items:flex-start;background:rgba(52,211,153,.07)}
+      .loop-mem.band .m-ico{width:30px;height:30px;border-radius:50%;background:var(--green);color:#07111f;display:grid;place-items:center;font-weight:800;font-size:.95rem;flex:0 0 auto;line-height:1}
+      .loop-exits{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.7rem}
+      .loop-exits span{font-size:.8rem;line-height:1.5;border-radius:8px;padding:.5rem .7rem;color:var(--text)}
+      .loop-exits .again{border:1px dashed rgba(96,165,250,.6);background:rgba(96,165,250,.05)}
+      .loop-exits .done{border:1px solid rgba(52,211,153,.55);background:rgba(52,211,153,.07)}
+      @media(max-width:640px){.loop-step{gap:.7rem;padding:.85rem .8rem}.loop-arrow{padding-left:.55rem}}
+      /* Section 1 loop infographic — the ReAct loop drawn as a flowchart, not a
+         sequence. On wide screens the boxes sit in a rectangle and the arrows
+         run clockwise: Reason (top left) → Decision (top centre) → Act
+         (bottom centre) → Observe (bottom left) → back up to Reason, so the
+         return path is visible at a glance. Decision's "No" branch exits
+         sideways to the answer. On narrow screens the same boxes stack in
+         flow order and the return path becomes a loop-back banner.
+         Actor colours follow the article palette: LLM = blue, application =
+         green, tool and user = neutral. No text below .7rem. */
+      .fc{display:flex;flex-direction:column}
+      .fc-box{background:var(--bg-raise);border:1px solid var(--card-line);border-radius:10px;padding:.9rem .95rem;min-width:0}
+      .fc-box.llm{border-color:rgba(96,165,250,.55)}
+      .fc-box.decision{border:2px solid var(--blue);background:rgba(96,165,250,.05)}
+      .fc-box.exit{border:1px dashed rgba(52,211,153,.6);background:rgba(52,211,153,.05)}
+      /* Start box — a full-width banner across the top of the flowchart, so
+         the top row carries no empty space to its right. Its contents are
+         centred: the request sits in the middle of the flow it starts, and
+         the arrow drops from it into Reason in the left column below. */
+      .fc-box.fc-o-start{text-align:center;align-items:center}
+      .fc-box.fc-o-start .loop-tags{justify-content:center}
+      .fc-box.fc-o-start p{max-width:36rem;margin-left:auto;margin-right:auto}
+      .fc-box.fc-o-start .loop-toolchip{align-self:center}
+      .fc-box b.title{display:block;font-family:var(--serif);font-size:1.02rem;line-height:1.35;color:var(--text);margin-bottom:.3rem}
+      .fc-box p{font-size:.84rem;color:var(--muted);line-height:1.55;margin:0 0 .45rem}
+      .fc-box p:last-child{margin-bottom:0}
+      .fc-sub{border-top:1px dashed var(--card-line);padding-top:.55rem;margin-top:.55rem}
+      .fc-branches{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.6rem}
+      .fc-branches span{font-family:var(--mono);font-size:.72rem;font-weight:700;letter-spacing:.04em;border-radius:999px;padding:.3rem .65rem;line-height:1.45}
+      .fc-branches .yes{border:1px solid var(--blue);color:var(--blue)}
+      .fc-branches .no{border:1px solid rgba(52,211,153,.6);color:var(--green)}
+      .fc-diamond{width:24px;height:24px;transform:rotate(45deg);background:var(--blue);color:#07111f;display:grid;place-items:center;flex:0 0 auto;border-radius:4px}
+      .fc-diamond span{transform:rotate(-45deg);font-weight:800;font-size:.85rem;line-height:1}
+      .fc-dec-head{display:flex;gap:.7rem;align-items:center;margin-bottom:.35rem}
+      .fc-dec-head b.title{margin-bottom:0}
+      .fc-arrow{display:flex;align-items:center;gap:.5rem;color:var(--blue);padding:.35rem 0}
+      .fc-arrow .arr{font-size:1.15rem;line-height:1;flex:0 0 auto}
+      .fc-arrow small{font-family:var(--mono);font-size:.7rem;letter-spacing:.04em;color:var(--faint);line-height:1.5}
+      .fc-arrow.h{justify-content:center}
+      .fc-arrow.loopback{border:1px dashed rgba(96,165,250,.6);background:rgba(96,165,250,.05);border-radius:9px;padding:.55rem .75rem;margin:.35rem 0}
+      .fc-arrow.loopback small{color:var(--muted)}
+      .fc-arrow.loopback .arr{font-size:1.3rem}
+      @media(max-width:640px){
+        .fc-arrow.h .arr{transform:rotate(90deg)}
+        .fc-arrow.h .arr.rev{transform:rotate(-90deg)}
+        .fc-arrow.h{justify-content:flex-start}
+        .fc-o-start{order:1}.fc-o-astart{order:2}.fc-o-reason{order:3}.fc-o-ard{order:4}
+        .fc-o-decision{order:5}.fc-o-ano{order:6}.fc-o-answer{order:7}.fc-o-ayes{order:8}
+        .fc-o-act{order:9}.fc-o-aao{order:10}.fc-o-observe{order:11}.fc-o-loop{order:12}
+      }
+      @media(min-width:641px){
+        .fc{display:grid;grid-template-columns:1fr 2.1rem 1fr 2.1rem .92fr;grid-template-rows:auto auto auto auto auto;column-gap:.15rem;align-items:stretch}
+        .fc-box{display:flex;flex-direction:column;justify-content:flex-start}
+        .fc-o-start{grid-column:1/-1;grid-row:1}
+        .fc-o-astart{grid-column:1;grid-row:2}
+        .fc-arrow.v.fc-o-astart{flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:.15rem}
+        .fc-arrow.v.fc-o-astart small{text-align:center}
+        .fc-o-reason{grid-column:1;grid-row:3}
+        .fc-o-ard{grid-column:2;grid-row:3}
+        .fc-o-decision{grid-column:3;grid-row:3}
+        .fc-o-ano{grid-column:4;grid-row:3}
+        .fc-o-answer{grid-column:5;grid-row:3}
+        .fc-o-loop{grid-column:1;grid-row:4}
+        .fc-o-ayes{grid-column:3;grid-row:4}
+        .fc-o-observe{grid-column:1;grid-row:5}
+        .fc-o-aao{grid-column:2;grid-row:5}
+        .fc-o-act{grid-column:3;grid-row:5}
+        .fc-arrow{padding:0}
+        .fc-arrow.h{flex-direction:column;gap:.15rem}
+        .fc-arrow.v{flex-direction:row;justify-content:flex-start;padding:.3rem .1rem}
+        .fc-arrow.loopback{border:none;background:transparent;padding:.3rem .1rem;margin:0}
+        .fc-arrow.loopback .arr{transform:rotate(0deg)}
+      }
+      /* Identity cards — all three identities share one colour scheme */
+      .id-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:.8rem}
+      .id-card{border:1px solid var(--card-line);border-radius:10px;padding:1rem;background:var(--bg-raise)}
+      .id-card .icon{font-family:var(--mono);font-size:.72rem;letter-spacing:.14em;color:var(--blue);margin-bottom:.5rem}
+      .id-card h4{margin:0 0 .4rem;font-size:.95rem;line-height:1.3;color:var(--text)}
+      .id-card p{font-size:.84rem;color:var(--muted);line-height:1.55;margin:0}
+      /* Ecosystem cards — all five share one style */
+      .eco-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:.8rem}
+      .eco-card{border:1px solid var(--card-line);border-radius:10px;padding:1rem;background:var(--bg-raise)}
+      .eco-card .icon{font-family:var(--mono);font-size:.72rem;letter-spacing:.14em;color:var(--green);margin-bottom:.5rem}
+      .eco-card h4{margin:0 0 .4rem;font-size:.95rem;line-height:1.3;color:var(--text)}
+      .eco-card p{font-size:.84rem;color:var(--muted);line-height:1.55;margin:0}
+      /* Section 4 component list — bulleted text replacing the component cards.
+         Every number is the same blue pill. The diagram below the list
+         carries no numbers — its boxes and flow speak for themselves. */
+      .component-list{list-style:none;margin:0 0 1.15rem;padding:0}
+      .component-list li{display:flex;gap:.7rem;align-items:flex-start;margin-bottom:.65rem;line-height:1.6;color:var(--muted)}
+      .component-list li strong{flex:0 0 auto}
+      .eco-num{font-family:var(--mono);font-size:.68rem;font-weight:700;letter-spacing:.08em;background:var(--blue);color:#07111f;border-radius:999px;padding:.22rem .55rem;line-height:1.5;display:inline-block;flex:0 0 auto}
+      .component-list .eco-num{margin-top:.18rem}
+      .eco-tools-head{display:flex;gap:.6rem;align-items:center;margin-top:1rem;margin-bottom:.6rem}
+      .eco-tools-head b{font-size:.92rem;line-height:1.3}
+      .eco-tools-head .eco-role{margin-top:0}
+      /* Ecosystem flow — five components left to right, all in the same uniform box style */
+      .eco-flow{display:grid;grid-template-columns:1fr auto 1fr auto 1fr auto 1fr auto 1fr;align-items:stretch;gap:.4rem}
+      .eco-flow-box{background:var(--bg-raise);border:1px solid var(--card-line);border-radius:10px;padding:.9rem .7rem;text-align:center}
+      .eco-flow-box .num{width:32px;height:32px;margin:0 auto .5rem;border-radius:50%;background:var(--blue);color:#07111f;font-weight:700;display:grid;place-items:center;font-size:.9rem}
+      .eco-flow-box b{display:block;font-size:.92rem;line-height:1.3;margin-bottom:.15rem}
+      .eco-flow-box .role{font-family:var(--mono);font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);margin-bottom:.35rem}
+      .eco-flow-box p{font-size:.8rem;color:var(--muted);line-height:1.5;margin:0}
+      .eco-flow-arr{display:grid;place-items:center;color:var(--blue);font-size:1.2rem}
+      /* Ecosystem infographic — a layered picture, not a row of boxes:
+         discovery on top, guardrails as the frame around everything, the Toolbox
+         in the centre, connections as the layer beneath it, tools at the base.
+         Colours follow the article palette: caller = blue, Toolbox/platform = green,
+         tools = neutral, guardrail policy = amber, connections = neutral. */
+      .eco-visual{display:flex;flex-direction:column}
+      .eco-role{font-family:var(--mono);font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);display:block;margin-top:.1rem}
+      .eco-ico{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;flex:0 0 auto}
+      .eco-ico svg{width:20px;height:20px;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+      /* — Tool Search: discovery layer on top — */
+      .eco-search{border:1px solid rgba(96,165,250,.55);background:rgba(96,165,250,.06);border-radius:12px;padding:1rem 1.1rem}
+      .eco-search-head{display:flex;gap:.8rem;align-items:center}
+      .eco-search-head .eco-ico{background:var(--blue);color:#07111f}
+      .eco-search-head .eco-ico svg{stroke:#07111f}
+      .eco-search-head b{font-size:1rem;line-height:1.3;display:block}
+      .eco-search-head p{font-size:.83rem;color:var(--muted);line-height:1.5;margin:0 0 0 auto;max-width:19rem;text-align:right}
+      .eco-search-viz{margin-top:.9rem}
+      .eco-pool{display:flex;flex-wrap:wrap;gap:.35rem;justify-content:center}
+      .eco-pool span{font-family:var(--mono);font-size:.66rem;border:1px solid var(--card-line);border-radius:999px;padding:.22rem .55rem;color:var(--faint);background:var(--bg-raise)}
+      .eco-pool span.hit{border-color:rgba(52,211,153,.6);color:var(--green)}
+      .eco-funnel{display:flex;flex-direction:column;align-items:center;padding:.35rem 0 .15rem;color:var(--blue)}
+      .eco-funnel .arr{font-size:1.05rem;line-height:1}
+      .eco-funnel small{font-family:var(--mono);font-size:.7rem;letter-spacing:.08em;color:var(--faint);margin-top:.2rem;text-align:center}
+      .eco-loaded{display:flex;flex-wrap:wrap;gap:.4rem;justify-content:center}
+      .eco-loaded span{font-family:var(--mono);font-size:.7rem;border-radius:999px;padding:.32rem .7rem;background:rgba(52,211,153,.1);border:1px solid rgba(52,211,153,.55);color:var(--text)}
+      .eco-loaded span.off{background:var(--bg-raise);border:1px dashed var(--card-line);color:var(--faint)}
+      .eco-drop{display:flex;flex-direction:column;align-items:center;padding:.4rem 0;color:var(--blue)}
+      .eco-drop .arr{font-size:1.05rem;line-height:1}
+      .eco-drop small{font-family:var(--mono);font-size:.7rem;letter-spacing:.08em;color:var(--faint);margin-top:.2rem;text-align:center}
+      /* — Guardrails: the policy frame around everything below — */
+      .eco-guard{border:2px dashed rgba(251,191,36,.55);border-radius:14px;padding:1rem 1.1rem 1.1rem;background:rgba(251,191,36,.03)}
+      .eco-guard-head{display:flex;gap:.8rem;align-items:center;margin-bottom:1rem}
+      .eco-guard-head .eco-ico{background:var(--warn);color:#07111f}
+      .eco-guard-head .eco-ico svg{stroke:#07111f}
+      .eco-guard-head b{font-size:1rem;line-height:1.3;display:block}
+      .eco-guard-head p{font-size:.83rem;color:var(--muted);line-height:1.5;margin:0 0 0 auto;max-width:19rem;text-align:right}
+      .eco-guard-foot{font-size:.8rem;color:var(--muted);line-height:1.55;margin:.9rem 0 0;text-align:center}
+      .eco-guard-foot strong{color:var(--warn)}
+      /* — Centre row: caller → MCP → Toolbox — */
+      .eco-core{display:flex;align-items:stretch;gap:0}
+      .eco-agent{flex:0 1 11rem;background:var(--bg-raise);border:1px solid rgba(96,165,250,.6);border-radius:10px;padding:.9rem;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center}
+      .eco-agent .eco-ico{background:var(--blue);color:#07111f;margin-bottom:.5rem}
+      .eco-agent .eco-ico svg{stroke:#07111f}
+      .eco-agent b{font-size:.92rem;line-height:1.3;display:block}
+      .eco-agent p{font-size:.8rem;color:var(--muted);line-height:1.5;margin:.3rem 0 0}
+      .eco-mcp{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 .5rem;flex:0 0 auto}
+      .eco-mcp .arr{color:var(--blue);font-size:1.2rem;line-height:1}
+      .eco-mcp small{font-family:var(--mono);font-size:.7rem;letter-spacing:.06em;color:var(--faint);text-align:center;margin-top:.3rem;max-width:5.4rem;line-height:1.45}
+      .eco-toolbox{flex:1;background:rgba(52,211,153,.08);border:2px solid var(--green);border-radius:12px;padding:1rem;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center}
+      .eco-toolbox .eco-ico{width:44px;height:44px;background:var(--green);color:#07111f;margin-bottom:.55rem}
+      .eco-toolbox .eco-ico svg{stroke:#07111f;width:23px;height:23px}
+      .eco-toolbox .eco-role{color:var(--green)}
+      .eco-toolbox b{font-family:var(--serif);font-size:1.12rem;line-height:1.3;display:block}
+      .eco-toolbox p{font-size:.83rem;color:var(--muted);line-height:1.55;margin:.35rem 0 0;max-width:22rem}
+      /* — Connections: the authentication layer between Toolbox and tools — */
+      .eco-conn{margin-top:1rem;border:1px solid var(--card-line);background:var(--bg-raise);border-radius:10px;padding:.75rem .9rem .85rem;text-align:center}
+      .eco-conn b{font-size:.9rem;line-height:1.3}
+      .eco-conn .eco-role{margin-bottom:.5rem}
+      .eco-conn-pills{display:grid;grid-template-columns:repeat(5,1fr);gap:.35rem}
+      .eco-conn-pills span{font-family:var(--mono);font-size:.66rem;border:1px solid var(--card-line);border-radius:8px;padding:.4rem .3rem;color:var(--muted);background:var(--card);text-align:center;line-height:1.45}
+      .eco-conn-pills span b{display:block;color:var(--text);font-weight:650;font-size:.68rem}
+      .eco-conn-pills span i{display:block;font-style:normal;color:var(--faint);font-size:.7rem;margin-top:.1rem}
+      .eco-conn-note{font-size:.8rem;color:var(--muted);line-height:1.55;margin:.7rem 0 0;text-align:center}
+      .eco-conn-ref{font-family:var(--mono);font-size:.7rem;letter-spacing:.05em;color:var(--faint);text-align:center;margin:.65rem 0 0;line-height:1.55}
+      .eco-toolbox2 .ts-lane{margin-top:.7rem}
+      .eco-conn-auth{margin-top:.8rem;border-top:1px dashed var(--card-line);padding-top:.7rem}
+      .eco-conn-auth .auth-label{font-family:var(--mono);font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);display:block;text-align:center}
+      .eco-conn-auth-list{display:flex;flex-wrap:wrap;gap:.35rem;justify-content:center;margin-top:.5rem}
+      .eco-conn-auth-list span{font-family:var(--mono);font-size:.66rem;border:1px solid var(--card-line);border-radius:999px;padding:.28rem .6rem;color:var(--text);background:var(--card);line-height:1.4;text-align:center}
+      .eco-conn-lines{display:grid;grid-template-columns:repeat(5,1fr);gap:.6rem;color:var(--blue);font-size:1.05rem;line-height:1;padding:.35rem 0 .1rem}
+      .eco-conn-lines span{display:grid;place-items:center}
+      /* — Tools: the capabilities at the base — */
+      .eco-tools{display:grid;grid-template-columns:repeat(5,1fr);gap:.6rem}
+      .eco-tool{background:var(--card);border:1px solid var(--card-line);border-radius:10px;padding:.75rem .6rem;text-align:center}
+      .eco-tool .shape{width:30px;height:30px;margin:0 auto .45rem;border:1.5px solid var(--faint);display:grid;place-items:center;color:var(--faint)}
+      .eco-tool .shape svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+      .eco-tool .shape.sq{border-radius:8px}.eco-tool .shape.rd{border-radius:50%}.eco-tool .shape.cy{border-radius:50%/38%}
+      .eco-tool b{font-size:.84rem;line-height:1.3;display:block}
+      .eco-tool p{font-size:.74rem;color:var(--faint);line-height:1.45;margin:.2rem 0 0;font-family:var(--mono)}
+      /* Ecosystem visual v2 — guardrails as a pass-through layer attached to the
+         Toolbox (not a frame around it), tool search as a thin wrapper layer
+         laid over the connections and tools inside the Toolbox */
+      .eco-caller{background:var(--bg-raise);border:1px solid rgba(96,165,250,.6);border-radius:10px;padding:.9rem 1rem;display:flex;gap:.85rem;align-items:center}
+      .eco-caller .eco-ico{background:var(--blue);color:#07111f}
+      .eco-caller .eco-ico svg{stroke:#07111f}
+      .eco-caller b{font-size:.98rem;line-height:1.3;display:block}
+      .eco-caller p{font-size:.83rem;color:var(--muted);line-height:1.5;margin:.2rem 0 0}
+      .eco-via{display:flex;flex-direction:column;align-items:center;padding:.45rem 0;color:var(--blue)}
+      .eco-via .arr{font-size:1.05rem;line-height:1}
+      .eco-via small{font-family:var(--mono);font-size:.7rem;letter-spacing:.08em;color:var(--faint);margin-top:.2rem;text-align:center}
+      .eco-guard-bar{border:2px dashed rgba(251,191,36,.65);background:rgba(251,191,36,.05);border-radius:12px;padding:1rem 1.1rem}
+      .eco-guard-bar-head{display:flex;gap:.8rem;align-items:center}
+      .eco-guard-bar-head .eco-ico{background:var(--warn);color:#07111f}
+      .eco-guard-bar-head .eco-ico svg{stroke:#07111f}
+      .eco-guard-bar-head b{font-size:1rem;line-height:1.3;display:block}
+      .eco-guard-bar-head .eco-role{color:var(--warn)}
+      .eco-guard-bar p{font-size:.84rem;color:var(--muted);line-height:1.55;margin:.65rem 0 0}
+      .eco-guard-traffic{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.75rem}
+      .eco-guard-traffic span{font-family:var(--mono);font-size:.68rem;border:1px solid rgba(251,191,36,.5);border-radius:999px;padding:.32rem .65rem;color:var(--text);background:var(--bg-raise)}
+      /* Section 11 — Guardrails as the policy layer wrapping the Toolbox:
+         the dashed amber guardrail frame holds both intervention points
+         and, inside it, the green Toolbox container with its tools. One
+         path runs top to bottom — caller, Tool call check, Toolbox, Tool
+         response check, back to the caller — reusing Section 4's caller,
+         guardrail-bar, Toolbox and tool components and palette. */
+      .grd-check{background:var(--bg-raise);border:1px solid rgba(251,191,36,.5);border-radius:10px;padding:.85rem 1rem}
+      .grd-check .kick{font-family:var(--mono);font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;color:var(--warn);display:block;margin-bottom:.3rem}
+      .grd-check b{font-size:1rem;line-height:1.3}
+      .grd-check p{font-size:.83rem;color:var(--muted);line-height:1.55;margin:.3rem 0 0}
+      .grd-frame .eco-tool p{font-size:.74rem;margin:.2rem 0 0}
+      .eco-toolbox2{background:rgba(52,211,153,.08);border:2px solid var(--green);border-radius:12px;padding:1.05rem 1.1rem 1.1rem}
+      .eco-toolbox2-head{display:flex;gap:.8rem;align-items:center}
+      .eco-toolbox2-head .eco-ico{width:44px;height:44px;background:var(--green);color:#07111f}
+      .eco-toolbox2-head .eco-ico svg{stroke:#07111f;width:23px;height:23px}
+      .eco-toolbox2-head b{font-family:var(--serif);font-size:1.12rem;line-height:1.3;display:block}
+      .eco-toolbox2-head .eco-role{color:var(--green)}
+      .eco-toolbox2-head p{font-size:.83rem;color:var(--muted);line-height:1.5;margin:0 0 0 auto;max-width:19rem;text-align:right}
+      /* Tool Search as a thin wrapper: a slim band laid across the top of the
+         connections and tools inside the Toolbox — not a box of its own. */
+      .eco-search-strip{margin-top:1rem;background:rgba(96,165,250,.05);border:1px solid rgba(96,165,250,.55);border-radius:9px;padding:.5rem .85rem;display:flex;gap:.7rem;align-items:center;flex-wrap:wrap}
+      .eco-search-strip .eco-ico{width:30px;height:30px;background:var(--blue);color:#07111f;flex:0 0 auto}
+      .eco-search-strip .eco-ico svg{stroke:#07111f;width:16px;height:16px}
+      .eco-search-strip b{font-size:.92rem;line-height:1.25;display:block}
+      .eco-search-strip .eco-role{color:var(--blue)}
+      .eco-search-strip .ts-meta-row{margin:0 0 0 auto}
+      .eco-search-strip .ts-line{flex-basis:100%;margin:.1rem 0 0;font-size:.8rem;color:var(--muted);line-height:1.5}
+      /* Section 4 — Tools and Connections carry the same icon and border
+         highlight as the Toolbox, Guardrails and Tool Search boxes: a filled
+         circular badge with a dark glyph, and a tinted box with a coloured
+         border — in the neutral tone tools and connections use throughout. */
+      .eco-tools-box{margin-top:1rem;border:1px solid rgba(168,181,201,.5);background:rgba(168,181,201,.04);border-radius:9px;padding:.75rem .85rem .85rem}
+      .eco-tools-box .eco-tools-head{margin-top:0}
+      .eco-tools-box .eco-ico,.eco-conn.eco-conn-hl .eco-ico{background:var(--muted);color:#07111f}
+      .eco-tools-box .eco-ico svg,.eco-conn.eco-conn-hl .eco-ico svg{stroke:#07111f}
+      .eco-conn.eco-conn-hl{border:1px solid rgba(168,181,201,.5);background:rgba(168,181,201,.04)}
+      .eco-conn-head{display:flex;gap:.8rem;align-items:center;justify-content:center;margin-bottom:.6rem;text-align:left}
+      .eco-conn-head .eco-role{margin-bottom:0}
+      /* The two flows, drawn only in Section 12's extended visual:
+         LLM → agent → meta-tool, with a labeled arrow for the ask and a
+         labeled path for what comes back */
+      .ts-lanes{display:flex;flex-direction:column;gap:.6rem;margin-top:.65rem}
+      .ts-lane{background:var(--bg-raise);border:1px solid var(--card-line);border-radius:8px;padding:.6rem .75rem .7rem}
+      .ts-lane-head{display:flex;gap:.55rem;align-items:center;margin-bottom:.55rem}
+      .ts-lane-head .num{width:22px;height:22px;border-radius:50%;background:var(--blue);color:#07111f;font-weight:700;display:grid;place-items:center;font-size:.74rem;flex:0 0 auto}
+      .ts-lane-head b{font-size:.86rem;line-height:1.3}
+      .ts-lane-head .tag{margin-left:auto;font-family:var(--mono);font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);text-align:right;line-height:1.5}
+      .ts-chain{display:flex;align-items:stretch}
+      .ts-node{flex:0 1 auto;background:var(--card);border:1px solid var(--card-line);border-radius:7px;padding:.45rem .6rem;font-size:.76rem;line-height:1.4;color:var(--muted);display:flex;flex-direction:column;justify-content:center}
+      .ts-node b{color:var(--text);font-size:.8rem;display:block}
+      .ts-node.llm{border-color:rgba(96,165,250,.6)}
+      .ts-node.meta{border-color:rgba(96,165,250,.55);background:rgba(96,165,250,.07)}
+      .ts-node code{font-size:.72rem}
+      .ts-link{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 .3rem;flex:1 1 auto;min-width:3.4rem}
+      .ts-link .arr{color:var(--blue);font-size:1rem;line-height:1}
+      .ts-link small{font-family:var(--mono);font-size:.7rem;letter-spacing:.03em;color:var(--faint);text-align:center;margin-top:.2rem;line-height:1.45}
+      .ts-return{display:flex;align-items:flex-start;gap:.5rem;margin-top:.55rem;font-size:.76rem;color:var(--muted);line-height:1.5;border-top:1px dashed var(--card-line);padding-top:.5rem}
+      .ts-return .arr{color:var(--green);font-size:1rem;line-height:1.3;flex:0 0 auto}
+      .ts-return code{font-size:.72rem}
+      .ts-lane-down{display:flex;align-items:flex-start;gap:.5rem;margin-top:.55rem;font-size:.76rem;color:var(--muted);line-height:1.5;border-top:1px dashed var(--card-line);padding-top:.5rem}
+      .ts-lane-down .arr{color:var(--blue);font-size:1rem;line-height:1.3;flex:0 0 auto}
+      @media(max-width:640px){.ts-chain{flex-direction:column}.ts-link{flex-direction:row;gap:.5rem;padding:.25rem 0;justify-content:flex-start}.ts-link .arr{transform:rotate(90deg)}.ts-link small{text-align:left;margin-top:0}.ts-lane-head{flex-wrap:wrap}.ts-lane-head .tag{margin-left:0;text-align:left;flex-basis:100%}}
+      /* Section 12 — the extended, step-by-step version of the Section 4 picture:
+         same components and palette, drawn at full size in call order */
+      .s11-visual{display:flex;flex-direction:column}
+      .s11-panel{background:var(--bg-raise);border:1px solid var(--card-line);border-radius:8px;padding:.7rem .85rem .8rem}
+      .s11-panel .p-head{display:flex;gap:.55rem;align-items:baseline;margin-bottom:.5rem;flex-wrap:wrap}
+      .s11-panel .p-head .kick{font-family:var(--mono);font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;color:var(--blue)}
+      .s11-panel .p-head b{font-size:.9rem}
+      .s11-panel p{font-size:.8rem;color:var(--muted);line-height:1.55;margin:0}
+      .s11-panel .ts-meta-row{margin-top:.6rem}
+      .s11-arrow{display:flex;flex-direction:column;align-items:center;padding:.4rem 0;color:var(--blue)}
+      .s11-arrow .arr{font-size:1rem;line-height:1}
+      .s11-arrow small{font-family:var(--mono);font-size:.7rem;letter-spacing:.05em;color:var(--faint);margin-top:.2rem;text-align:center;line-height:1.5;max-width:26rem}
+      .s11-visual .eco-conn{margin-top:0}
+      .s11-visual .eco-conn-pills span.hit{border-color:rgba(52,211,153,.65);background:rgba(52,211,153,.08)}
+      .s11-visual .eco-conn-pills span.hit b{color:var(--green)}
+      .eco-tool.hit{border-color:rgba(52,211,153,.65)}
+      .eco-tool.hit b{color:var(--green)}
+      /* Tool-search meta-tools row — what the model sees at the start:
+         only tool_search and call_tool; the tools themselves stay hidden. */
+      .ts-meta-row{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin-top:.55rem}
+      .ts-meta{font-family:var(--mono);font-size:.72rem;font-weight:700;border-radius:999px;padding:.34rem .7rem;background:var(--blue);color:#07111f}
+      .ts-meta.alt{background:var(--bg);border:1px solid var(--blue);color:var(--blue)}
+      .ts-hidden{font-family:var(--mono);font-size:.66rem;color:var(--faint);border:1px dashed var(--card-line);border-radius:999px;padding:.32rem .6rem}
+      .eco-toolbox-note{font-size:.83rem;color:var(--muted);line-height:1.55;margin:.85rem 0 0;text-align:center}
+      @media(max-width:640px){.eco-toolbox2-head{flex-wrap:wrap}.eco-toolbox2-head p{margin:0;max-width:none;text-align:left;flex-basis:100%}.eco-search-strip .ts-meta-row{margin:0}}
+      /* Section 12 — Tool Search as a flowchart: one column of boxes and
+         arrows, top to bottom, following one user request end to end —
+         the request, the application, tools/list, the submission to the
+         LLM with the meta-tool details in the prompt, the LLM's reasoning,
+         1 Search (application calls tool_search → BM25 → the one tool
+         back to the LLM), the LLM calling the application again with the
+         call_tool details, 2 Call (application calls call_tool → the tool
+         through its connection → result back to the LLM), the LLM's final
+         answer to the application, and the application to the user. The
+         LLM decides each step; the application executes the calls.
+         Actor colours follow the article palette: application = blue,
+         Toolbox = green, tool = neutral. Connections are a thin
+         single-line layer inside the flow, never a box of their own. */
+      .tsfc{display:flex;flex-direction:column;max-width:36rem;margin:0 auto}
+      .tsfc-box{background:var(--bg-raise);border:1px solid var(--card-line);border-radius:12px;padding:.95rem 1.05rem 1rem}
+      .tsfc-box.app{border-color:rgba(96,165,250,.6);background:rgba(96,165,250,.04)}
+      .tsfc-box.toolbox{border-color:rgba(52,211,153,.55);background:rgba(52,211,153,.05)}
+      .tsfc-box.end{border-color:rgba(52,211,153,.55)}
+      .tsfc-head{display:flex;gap:.55rem;align-items:center;flex-wrap:wrap;margin-bottom:.45rem}
+      .tsfc-badge{font-family:var(--mono);font-size:.7rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;background:var(--blue);color:#07111f;border-radius:999px;padding:.26rem .65rem;line-height:1.4}
+      .tsfc-badge.green{background:var(--green)}
+      .tsfc-who{font-family:var(--mono);font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+      .tsfc-title{display:block;font-family:var(--serif);font-size:1.05rem;line-height:1.35;color:var(--text);margin-bottom:.3rem}
+      .tsfc-box p{font-size:.85rem;color:var(--muted);line-height:1.55;margin:0}
+      .tsfc-box .ts-meta-row{margin-top:.15rem}
+      .ts-meta.found{background:rgba(52,211,153,.14);border:1px solid rgba(52,211,153,.6);color:var(--text)}
+      .tsfc-arrow{display:flex;flex-direction:column;align-items:center;padding:.32rem 0;color:var(--blue)}
+      .tsfc-arrow .arr{font-size:1.15rem;line-height:1}
+      .tsfc-arrow small{font-family:var(--mono);font-size:.7rem;letter-spacing:.05em;color:var(--faint);margin-top:.18rem;text-align:center;line-height:1.45}
+      .tsfc-thin{border-radius:8px;padding:.55rem .85rem;text-align:center;font-family:var(--mono);font-size:.72rem;letter-spacing:.04em;line-height:1.55;color:var(--muted)}
+      .tsfc-thin.conn{border:1px solid var(--card-line);background:var(--card);margin-top:.75rem;text-align:left}
+      .tsfc-thin.conn strong{color:var(--text)}
+      /* Highlighted rule */
+      .big-rule{display:flex;gap:1rem;align-items:flex-start;background:rgba(52,211,153,.07);border:1px solid rgba(52,211,153,.4);border-radius:10px;padding:1rem 1.1rem;margin:1.4rem 0}
+      .big-rule .tick{width:36px;height:36px;border-radius:50%;background:var(--green);color:#07111f;display:grid;place-items:center;font-weight:800;flex:0 0 auto}
+      .big-rule p{margin:0;font-size:.95rem;line-height:1.6}
+      /* Context-cost comparison */
+      .compare{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+      .compare-box{border:1px solid var(--card-line);border-radius:10px;padding:1rem;background:var(--bg-raise)}
+      .compare-box h4{margin:0 0 .7rem;font-size:.9rem}
+      .bar{height:10px;border-radius:999px;background:#1e293b;overflow:hidden;margin:.4rem 0 .7rem}
+      .bar i{display:block;height:100%;border-radius:999px}
+      .bar.full i{width:100%;background:var(--red)} .bar.small i{width:22%;background:var(--green)}
+      .compare-box p{font-size:.85rem;color:var(--muted);line-height:1.55;margin:0}
+      /* Section 3 hub infographic: agent → MCP → Toolbox → tools */
+      .hub{display:grid;grid-template-columns:1fr auto 1.15fr auto 1fr;gap:.5rem;align-items:center}
+      .hub-tools{display:flex;flex-direction:column;gap:.5rem}
+      .hub-tool{background:var(--bg-raise);border:1px solid var(--card-line);border-radius:8px;padding:.55rem .75rem;font-size:.84rem;color:var(--muted);line-height:1.45}
+      .hub-tool strong{font-size:.88rem}
+      .hub-box{border-radius:10px;padding:1rem;text-align:center}
+      .hub-box h4{font-family:var(--mono);font-size:.68rem;letter-spacing:.14em;text-transform:uppercase;margin:0 0 .45rem;font-weight:600}
+      .hub-box .big{font-family:var(--serif);font-size:1rem;color:var(--text);line-height:1.4;margin:0 0 .35rem}
+      .hub-box p{font-size:.84rem;color:var(--muted);line-height:1.5;margin:0}
+      .hub-box.platform{background:rgba(52,211,153,.07);border:2px solid var(--green)}
+      .hub-box.platform h4{color:var(--green)}
+      .hub-box.agent{background:var(--bg-raise);border:1px solid rgba(96,165,250,.6)}
+      .hub-box.agent h4{color:var(--blue)}
+      .hub-arr{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:0 0 auto}
+      .hub-arr .arr{color:var(--blue);font-size:1.15rem;line-height:1}
+      .hub-arr .lbl{font-family:var(--mono);font-size:.7rem;letter-spacing:.06em;color:var(--faint);text-align:center;margin-top:.3rem;max-width:5.4rem;line-height:1.45}
+      /* Caller chips in section 7 — callers are neutral */
+      .callers{display:flex;flex-wrap:wrap;gap:.5rem;margin:1.2rem 0}
+      @media(max-width:640px){
+        body{font-size:1rem} h1{font-size:2.05rem} h2{font-size:1.55rem} .hero{padding:2.4rem 0 1.8rem}
+        .flow{flex-direction:column} .farrow{flex-direction:row;padding:.35rem 0;gap:.6rem} .farrow .arr{transform:rotate(90deg)} .farrow .lbl{max-width:none;text-align:left;margin-top:0}
+        .vs,.id-grid,.compare{grid-template-columns:1fr}
+        .steps,.steps4,.eco-flow{grid-template-columns:1fr} .step-arr,.eco-flow-arr{transform:rotate(90deg);padding:.2rem 0}
+        .eco-core{flex-direction:column} .eco-agent{flex:none} .eco-mcp{flex-direction:row;gap:.6rem;padding:.35rem 0} .eco-mcp .arr{transform:rotate(90deg)} .eco-mcp small{max-width:none;text-align:left;margin-top:0}
+        .eco-search-head,.eco-guard-head{flex-wrap:wrap} .eco-search-head p,.eco-guard-head p{margin:0;max-width:none;text-align:left;flex-basis:100%}
+        .eco-tools{grid-template-columns:1fr 1fr} .eco-conn-lines{grid-template-columns:repeat(5,1fr)} .eco-conn-pills{grid-template-columns:1fr 1fr}
+        .hub{grid-template-columns:1fr} .hub-arr{flex-direction:row;gap:.6rem;padding:.2rem 0} .hub-arr .arr{transform:rotate(90deg)} .hub-arr .lbl{max-width:none;text-align:left;margin-top:0}
+        .tbl-wrap{border:none;overflow:visible} table,tbody,tr,td{display:block;width:100%} thead{display:none} caption{padding-left:0}
+        tbody tr{border:1px solid var(--card-line);border-radius:10px;background:var(--card);margin-bottom:.8rem;padding:.4rem 0}
+        td{border:none;padding:.45rem 1rem} td code{white-space:normal;overflow-wrap:anywhere}
+        td::before{content:attr(data-h);display:block;font-family:var(--mono);font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);margin-bottom:.15rem}
+        td:first-child{font-family:var(--mono);font-size:.9rem} td:first-child::before{display:none}
+      }
+      @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto} *{transition:none!important;animation:none!important}}
+    
+
+      /* Series navigation — same card language as the contents box */
+      .series-nav{margin:2.2rem 0 0;background:var(--bg-raise);border:1px solid var(--card-line);border-radius:10px;padding:1.1rem 1.3rem 1.2rem}
+      .series-nav p.sn-label{font-family:var(--mono);font-size:.68rem;letter-spacing:.18em;color:var(--faint);text-transform:uppercase;margin:0 0 .5rem}
+      .series-nav ol{margin:0;padding:0;list-style:none}
+      .series-nav a,.series-nav .current{display:flex;gap:.8rem;align-items:baseline;padding:.42rem .2rem;min-height:2.25rem;font-size:.98rem}
+      .series-nav a{color:var(--muted);text-decoration:none}
+      .series-nav a:hover{color:var(--text)}
+      .series-nav .current{color:var(--text);font-weight:650}
+      .series-nav .pn{font-family:var(--mono);font-size:.72rem;color:var(--blue);flex:0 0 auto}
+      .series-nav .current .pn{color:var(--green)}
+      .series-nav .here{font-family:var(--mono);font-size:.66rem;letter-spacing:.12em;text-transform:uppercase;color:var(--green);border:1px solid rgba(52,211,153,.55);border-radius:999px;padding:.14rem .5rem;line-height:1.5;white-space:nowrap}
+      .prevnext{display:flex;flex-wrap:wrap;gap:.8rem;justify-content:space-between;margin:1.2rem 0 0}
+      .prevnext a{display:inline-flex;align-items:center;min-height:2.75rem;padding:.5rem 1rem;background:var(--bg-raise);border:1px solid var(--card-line);border-radius:10px;color:var(--muted);text-decoration:none;font-size:.95rem}
+      .prevnext a:hover{color:var(--text)}
+      .part-sub{font-family:var(--serif);font-size:1.35rem;line-height:1.35;color:var(--text);margin:0 0 1.3rem}
+      .part-sub span{color:var(--muted);font-size:1.05rem}
+    </style>
+  </head>
+  <body>
+    <div id="progress" aria-hidden="true"></div>
+    <header class="site-nav" id="siteNav">
+      <div class="nav-inner">
+        <a class="brand" href="https://www.viveknagarajan.com/"><span class="brand-name">Vivek Nagarajan</span><span class="brand-meta">· Engineering Leader</span></a>
+        <button class="nav-toggle" id="navToggle" type="button" aria-expanded="false" aria-controls="mainNav" aria-label="Open menu">
+          <svg width="22" height="16" viewBox="0 0 22 16" fill="none" stroke="#60a5fa" stroke-width="1.4" aria-hidden="true">
+            <line x1="1" y1="2" x2="21" y2="2" /><line x1="1" y1="8" x2="21" y2="8" /><line x1="1" y1="14" x2="21" y2="14" />
+          </svg>
+        </button>
+        <nav class="main-nav" id="mainNav" aria-label="Site">
+          <a href="https://www.viveknagarajan.com/">About Me</a>
+          <a href="/writing/#top" class="active" aria-current="page">Writing</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="wrap">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <ol>
+          <li><a href="https://www.viveknagarajan.com/">Home</a></li>
+          <li><a href="/writing/">Writing</a></li>
+          <li><a href="/writing/azure/">Azure</a></li>
+          <li><a href="/writing/azure/microsoft-foundry/">Microsoft Foundry</a></li>
+          <li><a href="/writing/azure/microsoft-foundry/toolbox-demystified/">Toolbox Demystified</a></li>
+          <li><span aria-current="page">Part 4: Discovery, Guardrails and Invocation</span></li>
+        </ol>
+      </nav>
+      <div class="hero" style="padding-top:1rem">
+        <p class="kicker">Microsoft Foundry · Toolbox for any MCP-capable caller</p>
+        <h1><span class="grad">Microsoft Foundry Toolbox</span> – Demystified</h1>
+        <p class="part-sub">Part 4: Discovery, Guardrails and Invocation <span>· Sections 10–12</span></p>
+        <div class="byline"><span><strong><a href="https://www.linkedin.com/in/vivek-nagarajan-92801236/" target="_blank" rel="noopener noreferrer">Vivek Nagarajan</a></strong></span><span class="dot">·</span><span>Views are my own</span><span class="dot">·</span><span>Last reviewed December 2026</span></div>
+        <p class="preview-note"><strong>Preview items this article touches:</strong> skills in a Toolbox; the tool-call and tool-response guardrail points (and agent guardrails in Foundry Agent Service); <code>AgentOnBehalfOfUser</code>; and the <code>AgentBlueprint</code> endpoint scheme.</p>
+        <nav class="series-nav" aria-label="Series">
+        <p class="sn-label">Microsoft Foundry Toolbox – Demystified · A four-part series</p>
+        <ol>
+          <li><a href="/writing/azure/microsoft-foundry/toolbox-demystified/part-1-the-idea.html"><span class="pn">Part 1</span><span>The Idea <span class="muted">(Sections 1–3)</span></span></a></li>
+          <li><a href="/writing/azure/microsoft-foundry/toolbox-demystified/part-2-inside-the-toolbox.html"><span class="pn">Part 2</span><span>The Toolbox Itself <span class="muted">(Sections 4–6)</span></span></a></li>
+          <li><a href="/writing/azure/microsoft-foundry/toolbox-demystified/part-3-who-can-do-what.html"><span class="pn">Part 3</span><span>Who Can Do What <span class="muted">(Sections 7–9)</span></span></a></li>
+          <li><span class="current" aria-current="page"><span class="pn">Part 4</span><span>Discovery, Guardrails and Invocation <span class="muted">(Sections 10–12)</span></span><span class="here">You are here</span></span></li>
+        </ol>
+      </nav>
+        <nav class="toc" aria-label="Contents"><p>In this part</p><ol style="counter-reset:toc 9">
+          <li><a href="#auth">How the Toolbox Calls a Tool</a></li>
+          <li><a href="#guardrails">Guardrails</a></li>
+          <li><a href="#search">Tool Search – Progressive Disclosure</a></li>
+        </ol></nav>
+      </div>
+
+      <p class="lede" style="font-size:1.12rem;color:var(--muted)">By now the Toolbox exists, the tools are in it, and the right people can call and manage it. This part follows a call through it: how the Toolbox calls a tool and whose identity the tool sees, how guardrails check that traffic, and how Tool Search keeps a large Toolbox out of the model's context until the right tool is needed.</p>
+
+      <section id="auth">
+        <h2 class="sec-label">10 · How the Toolbox Calls a Tool</h2>
+        <p class="lede">The Toolbox calls each tool through that tool's connection. The identity seen by the tool depends on that connection's auth type — sometimes the user, sometimes a shared identity.</p>
+        <p>Authentication here is <strong>configuration, not code</strong>: for each tool that signs in, its connection declares once how that tool authenticates, and the caller's code contains no per-tool authentication logic at all. For three of the auth types, the token the tool receives carries the signed-in user's identity — for <code>user-entra-token</code> and <code>AgentOnBehalfOfUser</code>, the user who invoked the agent; for <code>oauth2</code>, the user who completed the separate per-tool OAuth sign-in. The other four auth types present no user at all.</p>
+        <p>To reason about this correctly, keep the two boundaries separate — most confusion about Toolbox authentication comes from conflating them. Boundary 1 was the subject of <a href="/writing/azure/microsoft-foundry/toolbox-demystified/part-3-who-can-do-what.html#who">Section 7, Toolbox RBAC</a>; this section is about boundary 2:</p>
+
+        <figure class="diagram">
+          <div class="flow">
+            <div class="fbox boundary"><h4>Boundary 1 · Caller → Toolbox</h4><p class="big">“Is this caller allowed to invoke the Toolbox?”</p><p>An RBAC question — covered in <a href="/writing/azure/microsoft-foundry/toolbox-demystified/part-3-who-can-do-what.html#who">Section 7, Toolbox RBAC</a>.</p></div>
+            <div class="farrow"><span class="arr">→</span><span class="lbl">then</span></div>
+            <div class="fbox boundary"><h4>Boundary 2 · Toolbox → Tool</h4><p class="big">“Which identity does the tool see?”</p><p>Determined by the auth type declared on the tool's connection — the subject of this section.</p></div>
+          </div>
+          <figcaption><strong>Two boundaries, two different mechanisms.</strong> Boundary 1 governs access to the Toolbox itself. Boundary 2 governs the identity presented downstream, and is fixed per tool by its connection.</figcaption>
+        </figure>
+
+        <p>The identity seen by the downstream tool depends on the auth type configured at the connection level:</p>
+        <div class="tbl-wrap"><table>
+          <thead><tr><th>Auth type</th><th>Identity the tool sees</th><th>Typical use</th></tr></thead><tbody>
+          <tr><td><code>none</code></td><td data-h="Identity">No credential — the call is anonymous</td><td data-h="Use">Public endpoints that require no authentication.</td></tr>
+          <tr><td><code>custom-keys</code></td><td data-h="Identity">A stored API key or custom header, held on the connection</td><td data-h="Use">Key-authenticated tools. The secret stays in the connection; the caller never handles it.</td></tr>
+          <tr><td><code>project-managed-identity</code></td><td data-h="Identity">The Foundry project's managed identity</td><td data-h="Use">Service-to-service calls with no user context — the tool authorizes the project workload identity.</td></tr>
+          <tr><td><code>agentic-identity</code></td><td data-h="Identity">The calling agent's own Entra agent identity</td><td data-h="Use">When the caller is an agent and access must be attributed, audited, and policy-controlled per agent.</td></tr>
+          <tr><td><code>oauth2</code></td><td data-h="Identity">The user, via a per-tool OAuth 2.0 sign-in</td><td data-h="Use">Third-party OAuth tools. The user signs in to that tool; Foundry stores the resulting token and refreshes it.</td></tr>
+          <tr><td><code>user-entra-token</code></td><td data-h="Identity">The signed-in user's Entra identity</td><td data-h="Use">Microsoft services that must act in the user's context, using the user's Entra token.</td></tr>
+          <tr><td><code>AgentOnBehalfOfUser</code><span class="preview-tag">Preview</span></td><td data-h="Identity">The signed-in user, reached through the agent identity only</td><td data-h="Use">Agent-identity-only, and requires the <code>AgentBlueprint</code> scheme. See Microsoft Learn's <a href="https://learn.microsoft.com/azure/foundry/agents/concepts/user-delegation">User delegation for tools</a> for the tools that require this type.</td></tr>
+          </tbody></table></div>
+        <h3>Implementing on-behalf-of (OBO) for tool access</h3>
+        <p>Some tools need to act as the user, not as the agent. Take a tool that reads the user's emails — it can only return that user's mail if it is called with that user's identity. For those tools, the user's identity has to reach the Toolbox first, so the Toolbox can pass it on downstream.</p>
+        <ul>
+          <li><strong>Prompt agent.</strong> The Agent Service handles the delegation itself, from the incoming user context.</li>
+          <li><strong>Hosted agent.</strong> The agent reaches the Toolbox through the hosting integration. That integration forwards <code>x-agent-foundry-call-id</code> — the platform-injected, per-request identifier for the current hosted-agent request — unchanged with the Toolbox call, and the platform resolves the caller's identity from it. Forward it unchanged: never parse it, never hard-code it or reuse it across requests, and never forward <code>x-agent-user-id</code>. The agent's credential alone cannot do this: it authenticates the agent to the Toolbox, but it says nothing about the user. See Microsoft Learn's <a href="https://learn.microsoft.com/en-us/azure/foundry/agents/concepts/hosted-agent-contract?tabs=python">Hosted agent contract</a> and <a href="https://learn.microsoft.com/en-us/azure/foundry/how-to/develop/langchain-hosted-agents">Host LangGraph agents as Foundry hosted agents</a>.</li>
+          <li><strong>No agent (direct call).</strong> The agent identity can't act on the user's behalf (<code>AgentOnBehalfOfUser</code>), and agent blueprint sign-in isn't available. For user delegation, use a separate per-tool OAuth sign-in with an <code>OAuth2</code> connection (see the note below).</li>
+        </ul>
+        <p>The <strong>audience</strong> claim in the OAuth token used to invoke the agent decides which application performs the on-behalf-of exchange for the user — and that application becomes the <strong>actor</strong>. That actor must match what the downstream tool accepts. In Entra tokens, <code>azp</code> (v2 tokens) or <code>appid</code> (v1 tokens) identifies the application that requested the token. This is general Entra behavior. Decode the downstream token to confirm the actual claims used. See Microsoft Entra's <a href="https://learn.microsoft.com/ga-ie/entra/identity-platform/access-token-claims-reference">Access token claims reference</a>. A token's audience is who the token was issued for. For the hosting integration to inject the header required for OBO, the agent must have been invoked with either Foundry or the agent blueprint as the actor. For Foundry, the OAuth token must have been obtained for <code>https://ai.azure.com/.default</code> as the audience. For the agent blueprint, the delegated scope is <code>api://&lt;agent-blueprint-client-id&gt;/access_agent</code>.</p>
+        <p>For <code>user-entra-token</code>, the actor is conditional: Foundry performs the exchange when the incoming user token's audience is Foundry, and the agent identity performs it when the token's audience is the agent blueprint. For <code>AgentOnBehalfOfUser</code>, the actor is always the agent identity, and the <code>AgentBlueprint</code> scheme is required. The downstream tool may require a specific actor — if a tool only accepts an exchange performed by the agent identity, a token exchanged by Foundry will not do. Foundry as the actor works only for a limited set of Microsoft-owned tools, not for custom servers or third-party integrations.</p>
+        <p>Two handling rules for the call ID: forward the <code>x-agent-foundry-call-id</code> header <strong>unchanged</strong> — never parse it, never hard-code it, and never reuse it across user requests — and never forward <code>x-agent-user-id</code>. That header exists only inside the hosted agent container, for the agent's own per-user state; it is never sent to the Toolbox.</p>
+        <p><code>oauth2</code> is the exception. It works both ways: through the Agent Service as an in-conversation sign-in during the agent conversation, and directly to the Toolbox as a separate per-tool sign-in. Either way, the user identity does not come from the incoming Entra user context — it comes from that separate OAuth sign-in, which Foundry stores and refreshes, partitioned by user and connection. The app — or, through an agent, the calling application — must surface the sign-in to the user.</p>
+        <p class="small muted">Sources: <a href="https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/tools/tool-authentication">Toolbox authentication — Microsoft Learn</a> · <a href="https://learn.microsoft.com/azure/foundry/agents/concepts/user-delegation">User delegation for tools — Microsoft Learn</a> · <a href="https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/tools/use-toolbox-hosted-agent">Use a toolbox with a hosted agent — Microsoft Learn</a></p>
+      </section>
+
+      <section id="guardrails">
+        <h2 class="sec-label">11 · Guardrails</h2>
+        <p>A Toolbox version can carry a <strong>guardrail</strong> — a named RAI policy (a responsible AI policy). Because the policy is attached to the Toolbox version, it is evaluated for every tool call that passes through it, regardless of which caller initiated the call. It runs at the Toolbox layer, on tool inputs and outputs, independently of any model-level content filter.</p>
+        <p>This section covers only the guardrail attached to a Toolbox — tool inputs and outputs at the Toolbox layer. At that layer there are two intervention points, both in preview: <strong>Tool call (Preview)</strong> — the request the agent is about to send to a tool — and <strong>Tool response (Preview)</strong> — the result the tool returns.</p>
+        <figure class="diagram">
+          <div class="eco-visual" role="img" aria-label="How Guardrails works with a request to and a response from the Toolbox. A request comes in from the caller and is checked by Guardrails before it reaches the Toolbox: that check is the first intervention point, Tool call (Preview), the request the agent is about to send to a tool, and a block there prevents the tool from executing at all. The checked request enters the Foundry Toolbox — a named, curated set of tools inside a Foundry project, exposed as a single MCP server — which holds the tools inside it: Invoice search, Customer lookup, Specialist agent, Weather forecast and Email sender. The response leaves the Toolbox and is checked by Guardrails again at the second intervention point, Tool response (Preview), the result the tool returns, and a block there stops the result before the agent can act on it. The checked response then reaches the caller.">
+            <div class="eco-caller">
+              <span class="eco-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-3.4 3.6-5 7-5s6.2 1.6 7 5"/></svg></span>
+              <div><b>Caller</b><span class="eco-role">Application or end user · any MCP caller</span><p>Sends a request to the Toolbox.</p></div>
+            </div>
+            <div class="eco-via" aria-hidden="true"><span class="arr">↓</span><small>Request in — checked by Guardrails before it reaches the Toolbox</small></div>
+            <div class="eco-guard-bar grd-frame">
+              <div class="eco-guard-bar-head">
+                <span class="eco-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l7 2.5V11c0 4.6-3 8.1-7 10-4-1.9-7-5.4-7-10V5.5z"/><path d="M9 12l2 2 4-4.5"/></svg></span>
+                <div><b>Guardrails</b><span class="eco-role">Policy layer · attached to the Toolbox</span></div>
+              </div>
+              <p>A policy layer attached to the Toolbox. It intercepts each request coming in and each response going out — both checks sit inside this layer, around the Toolbox.</p>
+              <div class="grd-check" style="margin-top:.9rem">
+                <span class="kick">Intervention point 1 · on the way in</span>
+                <b>Tool call (Preview)</b>
+                <p>The request the agent is about to send to a tool — checked here, before it reaches the Toolbox. <strong>Block effect:</strong> a block at this point prevents the tool from executing at all.</p>
+              </div>
+              <div class="eco-via" aria-hidden="true"><span class="arr">↓</span><small>checked request enters the Toolbox</small></div>
+              <div class="eco-toolbox2">
+                <div class="eco-toolbox2-head">
+                  <span class="eco-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8.5h16V20H4z"/><path d="M9 8.5V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2.5"/><path d="M4 13h16"/></svg></span>
+                  <div><b>Foundry Toolbox</b><span class="eco-role">Exposure · one MCP endpoint</span></div>
+                  <p>A named, curated set of tools inside a Foundry project, exposed as a single MCP server</p>
+                </div>
+                <div class="eco-tools-box">
+                  <div class="eco-tools-head"><span class="eco-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span><b>Tools</b><span class="eco-role">The capabilities inside the Toolbox</span></div>
+                  <div class="eco-tools">
+                    <div class="eco-tool"><b>Invoice search</b><p>MCP server</p></div>
+                    <div class="eco-tool"><b>Customer lookup</b><p>OpenAPI service</p></div>
+                    <div class="eco-tool"><b>Specialist agent</b><p>A2A</p></div>
+                    <div class="eco-tool"><b>Weather forecast</b><p>OpenAPI service</p></div>
+                    <div class="eco-tool"><b>Email sender</b><p>MCP server</p></div>
+                  </div>
+                </div>
+              </div>
+              <div class="eco-via" aria-hidden="true"><span class="arr">↓</span><small>the tool's result leaves the Toolbox</small></div>
+              <div class="grd-check">
+                <span class="kick">Intervention point 2 · on the way out</span>
+                <b>Tool response (Preview)</b>
+                <p>The result the tool returns — checked here, before it goes back to the caller. <strong>Block effect:</strong> a block at this point stops the result before the agent can act on it.</p>
+              </div>
+            </div>
+            <div class="eco-via" aria-hidden="true"><span class="arr">↓</span><small>Response out — checked by Guardrails before it reaches the caller</small></div>
+            <div class="eco-caller">
+              <span class="eco-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-3.4 3.6-5 7-5s6.2 1.6 7 5"/></svg></span>
+              <div><b>Caller</b><span class="eco-role">Application or end user · any MCP caller</span><p>Receives the checked response.</p></div>
+            </div>
+          </div>
+          <figcaption><strong>The two intervention points at the Toolbox layer.</strong> The guardrail inspects what flows <em>into</em> a tool and what flows <em>back</em>. A block at the tool-call point prevents the tool from executing at all; a block at the tool-response point stops the result before the agent can act on it.</figcaption>
+        </figure>
+        <p>For the guardrail controls, the risk categories they cover, the blocking levels, and how to configure them, see Microsoft Learn: <a href="https://learn.microsoft.com/en-us/azure/foundry/guardrails/guardrails-overview">Guardrails and controls overview in Microsoft Foundry</a>, <a href="https://learn.microsoft.com/en-us/azure/foundry/guardrails/how-to-create-guardrails">How to configure guardrails and controls in Microsoft Foundry</a>, and the <a href="https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/tools/toolbox">“Configure guardrails” section of Create and manage a toolbox in Microsoft Foundry</a>.</p>
+        <h3>Managing the guardrail</h3>
+        <p>Managing a guardrail for a Toolbox is two distinct jobs, with two different roles.</p>
+        <ul>
+          <li><strong>Author the guardrail.</strong> Creating and editing a guardrail — naming it and setting its controls — needs <strong>Foundry Account Owner</strong> or higher on the Azure AI resource.</li>
+          <li><strong>Attach it to a Toolbox.</strong> Attaching is part of creating a Toolbox version — reference the guardrail by its policy name when creating the version. That needs <strong>Foundry User</strong> on the project — see <a href="/writing/azure/microsoft-foundry/toolbox-demystified/part-3-who-can-do-what.html#who">Section 7, Toolbox RBAC</a>.</li>
+        </ul>
+        <p>Changing the guardrail attached to a Toolbox therefore means creating a new Toolbox version, and nothing changes for callers until that version is promoted to default — see <a href="/writing/azure/microsoft-foundry/toolbox-demystified/part-2-inside-the-toolbox.html#versioning">Section 6, Versioning</a>.</p>
+        <p class="small muted">Sources: <a href="https://learn.microsoft.com/en-us/azure/foundry/guardrails/guardrails-overview">Guardrails and controls overview in Microsoft Foundry — Microsoft Learn</a> · <a href="https://learn.microsoft.com/en-us/azure/foundry/guardrails/how-to-create-guardrails">How to configure guardrails and controls in Microsoft Foundry — Microsoft Learn</a> · <a href="https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/tools/toolbox">Create and manage a toolbox in Microsoft Foundry — Configure guardrails — Microsoft Learn</a></p>
+      </section>
+
+      <section id="search">
+        <h2 class="sec-label">12 · Tool Search – Progressive Disclosure</h2>
+        <p><a href="/writing/azure/microsoft-foundry/toolbox-demystified/part-1-the-idea.html#problem">Section 2</a> described context bloating: when an application has many tools, every tool definition goes into the model's context on every turn. The same thing happens with a Toolbox. By default, <code>tools/list</code> returns every tool in the Toolbox, so the application loads every definition into the context whether the request needs it or not. Tool Search changes what <code>tools/list</code> returns, so only the tools a request needs are loaded.</p>
+
+        <figure class="diagram">
+          <div class="compare">
+            <div class="compare-box"><h4>Without Tool Search</h4><div class="bar full"><i></i></div><p>Full tool set in context, every turn — context cost grows with the Toolbox.</p></div>
+            <div class="compare-box"><h4>With Tool Search</h4><div class="bar small"><i></i></div><p>Only the matching tool is loaded — context cost stays roughly flat as the Toolbox grows.</p></div>
+          </div>
+          <figcaption><strong>Illustrative context cost — not to scale.</strong> This pattern is called <em>progressive disclosure</em>: tool definitions are surfaced on demand rather than up front.</figcaption>
+        </figure>
+
+        <p>Tool Search is a feature of the Toolbox that can be enabled when needed. A small Toolbox does not need it — enable it once a Toolbox grows beyond roughly <strong>10–15 tools</strong>, when loading every definition on every turn costs more than searching first. With it on, <code>tools/list</code> no longer returns the individual tools — except any tool pinned, discussed below; it returns two meta-tools instead:</p>
+        <div class="stack" style="margin:1.4rem 0">
+          <div class="mini"><strong><code>tool_search</code> — find tools by capability.</strong><br>The model describes the capability it needs in natural language; Foundry returns the best-matching tools.</div>
+          <div class="mini"><strong><code>call_tool</code> — invoke a discovered tool.</strong><br>The model calls the tool using the exact name returned by <code>tool_search</code>.</div>
+        </div>
+        <p>Here is how the search works. Search is <strong>BM25</strong>, a classical keyword-ranking algorithm, scored over each tool's <strong>name, description, and parameter information</strong>. It is not semantic or embedding-based retrieval, even though the query is phrased in natural language. A search returns <strong>5 tools by default, up to a maximum of 10</strong>, and the model may search repeatedly as a task evolves.</p>
+        <p><strong>Because search scores each tool's name, description, and parameter information, write them well.</strong> Those fields are what decide whether the right tool is found. Give every tool a clear <code>description</code> — what it does, in plain words — so the model can choose correctly and search can rank it correctly.</p>
+        <h3>Pinning tools</h3>
+        <p>Some tools should not wait to be found by search. Pin a critical tool and it stays available all the time, without a search. How pinning is specified differs by method — across the CLI, REST, the SDKs, and so on — so see Microsoft Learn for the exact syntax for the method you use: <a href="https://learn.microsoft.com/azure/foundry/agents/how-to/tools/tool-search?pivots=python">Enable tool search in a toolbox</a>.</p>
+        <p>A pinned tool appears in <code>tools/list</code> alongside <code>tool_search</code> and <code>call_tool</code>, so it is always available without a search. Use it for critical tools that a request should never have to search for first.</p>
+        <p><code>additional_search_text</code> adds context using the terms your organization uses — your own keywords for ranking, on top of the tool's name, description, and parameter information. It is used only for search, and is never exposed to the model in the tool schema.</p>
+        <p>Frequently used tools can also be auto-pinned. Auto-pinning works alongside both: it is <strong>per-user</strong>, based on that user's call history, and it <strong>composes with explicit pins</strong> — the auto-pinned tools are added to, not a replacement for, any tools you pin yourself.</p>
+        <p class="small muted">Source: <a href="https://learn.microsoft.com/azure/foundry/agents/how-to/tools/tool-search?pivots=python">Enable tool search in a toolbox — Fine-tune tool discovery — Microsoft Learn</a></p>
+        <h3>The exchange, step by step</h3>
+        <figure class="diagram">
+          <div class="tsfc" role="img" aria-label="Flowchart: how one user request is processed with the help of Tool Search, end to end, top to bottom. The user asks: find a customer's last invoice. The application receives the request and calls tools/list first. tools/list returns only the two meta-tools, tool_search and call_tool — the individual tools stay hidden. The application then submits the request to the LLM with those tool details included in the prompt, and the LLM reasons that a tool is needed and chooses tool_search. Step 1, Search: the application calls tool_search with the query find a customer's last invoice, limit up to 5. Inside the Toolbox, BM25 search ranks the hidden tools over each tool's name, description and parameter information, and returns one tool only: Invoice search — and that result goes back to the LLM. Nothing has run yet. The LLM then calls the application again with the call_tool details — the tool name Invoice search and its arguments — and the application executes that call. Step 2, Call: the application calls call_tool for Invoice search, the Toolbox calls Invoice search through its own connection — a thin layer — and the tool runs. The result goes back to the LLM, the LLM produces the final answer and sends it to the application, and the application sends it to the user.">
+            <div class="tsfc-box">
+              <div class="tsfc-head"><span class="tsfc-badge">Start</span><span class="tsfc-who">User</span></div>
+              <b class="tsfc-title">The user asks: “find a customer's last invoice”</b>
+            </div>
+            <div class="tsfc-arrow" aria-hidden="true"><span class="arr">↓</span><small>the request arrives</small></div>
+            <div class="tsfc-box app">
+              <div class="tsfc-head"><span class="tsfc-who">Application</span></div>
+              <b class="tsfc-title">The application receives the request</b>
+              <p>Before anything reaches the LLM, it asks the Toolbox what tools exist.</p>
+            </div>
+            <div class="tsfc-arrow" aria-hidden="true"><span class="arr">↓</span><small>tools/list — called first</small></div>
+            <div class="tsfc-box toolbox">
+              <div class="tsfc-head"><span class="tsfc-who">tools/list · Toolbox</span></div>
+              <b class="tsfc-title"><code>tools/list</code> returns only the meta-tools</b>
+              <div class="ts-meta-row"><span class="ts-meta">tool_search</span><span class="ts-meta alt">call_tool</span><span class="ts-hidden">individual tools — hidden</span></div>
+              <p style="margin-top:.6rem">The individual tools stay hidden — only <code>tool_search</code> and <code>call_tool</code> come back.</p>
+            </div>
+            <div class="tsfc-arrow" aria-hidden="true"><span class="arr">↓</span><small>tool details go into the prompt</small></div>
+            <div class="tsfc-box app">
+              <div class="tsfc-head"><span class="tsfc-who">Application → LLM</span></div>
+              <b class="tsfc-title">The application submits the request to the LLM</b>
+              <p>The request goes in with the <code>tool_search</code> and <code>call_tool</code> details included in the prompt.</p>
+            </div>
+            <div class="tsfc-arrow" aria-hidden="true"><span class="arr">↓</span><small>the LLM works on it</small></div>
+            <div class="tsfc-box app">
+              <div class="tsfc-head"><span class="tsfc-who">LLM</span></div>
+              <b class="tsfc-title">The LLM reasons that a tool is needed</b>
+              <p>The invoice is not in the model's context — answering needs a tool, so it chooses <code>tool_search</code>.</p>
+            </div>
+            <div class="tsfc-arrow" aria-hidden="true"><span class="arr">↓</span><small>the LLM asks the application to call tool_search</small></div>
+            <div class="tsfc-box app">
+              <div class="tsfc-head"><span class="tsfc-badge">1 · Search</span><span class="tsfc-who">Application</span></div>
+              <b class="tsfc-title">Calls <code>tool_search</code></b>
+              <p>Executing the LLM's choice: “find a customer's last invoice” · limit up to 5</p>
+            </div>
+            <div class="tsfc-arrow" aria-hidden="true"><span class="arr">↓</span><small>query goes to the Toolbox</small></div>
+            <div class="tsfc-box toolbox">
+              <div class="tsfc-head"><span class="tsfc-who">Toolbox · BM25 search</span></div>
+              <b class="tsfc-title">BM25 ranks the hidden tools</b>
+              <p>Scored over each tool's name, description and parameter information.</p>
+              <div class="ts-meta-row"><span class="ts-hidden">Invoice search</span><span class="ts-hidden">Customer lookup</span><span class="ts-hidden">Specialist agent</span><span class="ts-hidden">Weather forecast</span><span class="ts-hidden">Email sender</span></div>
+            </div>
+            <div class="tsfc-arrow" aria-hidden="true"><span class="arr">↓</span><small>one match — back to the LLM</small></div>
+            <div class="tsfc-box toolbox">
+              <div class="tsfc-head"><span class="tsfc-who">Back to the LLM · via the application</span></div>
+              <b class="tsfc-title">Returns Invoice search only — to the LLM</b>
+              <div class="ts-meta-row"><span class="ts-meta found">Invoice search</span><span class="ts-hidden">other tools — still hidden</span></div>
+              <p style="margin-top:.6rem">One tool definition comes back to the LLM, through the application. Nothing has run yet — no tool has executed, no connection touched. The application does not call the tool on its own from here.</p>
+            </div>
+            <div class="tsfc-arrow" aria-hidden="true"><span class="arr">↓</span><small>the LLM decides the next step</small></div>
+            <div class="tsfc-box app">
+              <div class="tsfc-head"><span class="tsfc-who">LLM → Application</span></div>
+              <b class="tsfc-title">The LLM calls the application again, with the <code>call_tool</code> details</b>
+              <p>The LLM sends the tool name — Invoice search — and its arguments: the customer's most recent invoice, the “last invoice” from the request. The LLM decides this call; the application will execute it.</p>
+            </div>
+            <div class="tsfc-arrow" aria-hidden="true"><span class="arr">↓</span><small>the application executes the LLM's call</small></div>
+            <div class="tsfc-box app">
+              <div class="tsfc-head"><span class="tsfc-badge">2 · Call</span><span class="tsfc-who">Application</span></div>
+              <b class="tsfc-title">Calls <code>call_tool</code> — Invoice search</b>
+              <p>The application calls <code>call_tool</code> with the name and arguments the LLM gave it — Invoice search, for the customer's most recent invoice.</p>
+            </div>
+            <div class="tsfc-arrow" aria-hidden="true"><span class="arr">↓</span><small>the Toolbox invokes the tool</small></div>
+            <div class="tsfc-box tool">
+              <div class="tsfc-head"><span class="tsfc-who">Toolbox → the tool</span></div>
+              <b class="tsfc-title">Toolbox calls Invoice search, and it runs</b>
+              <p>Only this call leaves the Toolbox — the other tools and their connections are not involved.</p>
+              <div class="tsfc-thin conn"><strong>Connections</strong> · thin layer — out through Invoice search's own connection (API key)</div>
+            </div>
+            <div class="tsfc-arrow" aria-hidden="true"><span class="arr">↓</span><small>the result returns — back to the LLM</small></div>
+            <div class="tsfc-box end">
+              <div class="tsfc-head"><span class="tsfc-badge green">Result</span><span class="tsfc-who">LLM · via the application</span></div>
+              <b class="tsfc-title">Result back to the LLM</b>
+              <p>The tool result returns through the application to the LLM. The LLM now has real data from Invoice search to answer with.</p>
+            </div>
+            <div class="tsfc-arrow" aria-hidden="true"><span class="arr">↓</span><small>the LLM produces the final answer</small></div>
+            <div class="tsfc-box end">
+              <div class="tsfc-head"><span class="tsfc-who">LLM → Application</span></div>
+              <b class="tsfc-title">The LLM sends the final answer to the application</b>
+              <p>The LLM produces the final answer from the Invoice search result and sends it to the application.</p>
+            </div>
+            <div class="tsfc-arrow" aria-hidden="true"><span class="arr">↓</span><small>the application sends it on</small></div>
+            <div class="tsfc-box end">
+              <div class="tsfc-head"><span class="tsfc-badge green">Answer</span><span class="tsfc-who">Application → User</span></div>
+              <b class="tsfc-title">The application sends the answer to the user</b>
+              <p>The application sends the LLM's final answer to the user — the customer's last invoice, found with the help of Tool Search.</p>
+            </div>
+          </div>
+        </figure>
+
+      </section>
+
+      <section><p class="sec-label">References</p><h2>Microsoft Learn references</h2><ul class="sources">
+        <li><a href="https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/tools/toolbox?wt.mc_id=aihub_toolbox_webpage">Create and manage a toolbox in Microsoft Foundry</a></li>
+        <li><a href="https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/tools/tool-authentication">Toolbox authentication in Microsoft Foundry</a></li>
+        <li><a href="https://learn.microsoft.com/azure/foundry/agents/concepts/user-delegation">User delegation for tools in Microsoft Foundry</a></li>
+        <li><a href="https://learn.microsoft.com/azure/foundry/agents/how-to/tools/tool-search?pivots=python">Enable tool search in a toolbox</a></li>
+        <li><a href="https://learn.microsoft.com/en-us/azure/foundry/guardrails/guardrails-overview">Guardrails and controls overview</a></li>
+      </ul></section>
+
+      <nav class="series-nav" aria-label="Series">
+        <p class="sn-label">Microsoft Foundry Toolbox – Demystified · A four-part series</p>
+        <ol>
+          <li><a href="/writing/azure/microsoft-foundry/toolbox-demystified/part-1-the-idea.html"><span class="pn">Part 1</span><span>The Idea <span class="muted">(Sections 1–3)</span></span></a></li>
+          <li><a href="/writing/azure/microsoft-foundry/toolbox-demystified/part-2-inside-the-toolbox.html"><span class="pn">Part 2</span><span>The Toolbox Itself <span class="muted">(Sections 4–6)</span></span></a></li>
+          <li><a href="/writing/azure/microsoft-foundry/toolbox-demystified/part-3-who-can-do-what.html"><span class="pn">Part 3</span><span>Who Can Do What <span class="muted">(Sections 7–9)</span></span></a></li>
+          <li><span class="current" aria-current="page"><span class="pn">Part 4</span><span>Discovery, Guardrails and Invocation <span class="muted">(Sections 10–12)</span></span><span class="here">You are here</span></span></li>
+        </ol>
+      </nav>
+      <nav class="prevnext" aria-label="Previous and next parts">
+        <a href="/writing/azure/microsoft-foundry/toolbox-demystified/part-3-who-can-do-what.html">← Previous · Part 3 — Who Can Do What</a>
+      </nav>
+
+      <footer><p>© <a href="https://www.linkedin.com/in/vivek-nagarajan-92801236/" target="_blank" rel="noopener noreferrer">Vivek Nagarajan</a> · Views are my own.</p></footer>
+    </div>
+    <script>(function(){var bar=document.getElementById('progress');var header=document.getElementById('siteNav');var toggle=document.getElementById('navToggle');var nav=document.getElementById('mainNav');if(toggle&&nav){toggle.addEventListener('click',function(){var open=nav.classList.toggle('open');toggle.setAttribute('aria-expanded',String(open));toggle.setAttribute('aria-label',open?'Close menu':'Open menu')});nav.addEventListener('click',function(e){if(e.target.closest('a')){nav.classList.remove('open');toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-label','Open menu')}})}var ticking=false;function update(){var h=document.documentElement;var max=h.scrollHeight-h.clientHeight;var pct=max>0?(h.scrollTop/max)*100:0;if(bar){bar.style.width=pct+'%'}if(header){header.classList.toggle('scrolled',window.scrollY>24)}ticking=false}window.addEventListener('scroll',function(){if(!ticking){ticking=true;requestAnimationFrame(update)}},{passive:true});update()})();</script>
+  </body>
+</html>

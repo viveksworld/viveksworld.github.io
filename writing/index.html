@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="description" content="Writing by Vivek Nagarajan — articles and series, starting with Microsoft Foundry Toolbox – Demystified (Azure · Microsoft Foundry)." />
+    <link rel="icon" href="data:," />
+    <title>Writing — Vivek Nagarajan</title>
+    <style>
+      :root {
+        --bg: #07111f;
+        --card: #0d1a2d;
+        --card-border: rgba(168, 181, 201, 0.16);
+        --blue: #60a5fa;
+        --green: #34d399;
+        --text: #f5f7fb;
+        --muted: #a8b5c9;
+        --header-frost: rgba(7, 17, 31, 0.82);
+        --serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
+        --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+      }
+
+      * { box-sizing: border-box; }
+
+      html { scroll-behavior: smooth; }
+
+      body {
+        margin: 0;
+        padding-top: 64px;
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--sans);
+        font-size: 17px;
+        line-height: 1.65;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      a { color: var(--blue); }
+
+      /* ---------- Scroll progress bar ---------- */
+      .scroll-progress {
+        position: fixed;
+        top: 0;
+        left: 0;
+        height: 2px;
+        width: 0%;
+        background: linear-gradient(90deg, var(--blue), var(--green));
+        z-index: 1002;
+      }
+
+      /* ---------- Frozen header ---------- */
+      header.site-nav {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 64px;
+        z-index: 1001;
+        background: transparent;
+        transition: background 0.25s ease, border-color 0.25s ease;
+        border-bottom: 1px solid transparent;
+      }
+
+      header.site-nav.scrolled {
+        background: var(--header-frost);
+        -webkit-backdrop-filter: blur(14px);
+        backdrop-filter: blur(14px);
+        border-bottom: 1px solid var(--card-border);
+      }
+
+      .nav-inner {
+        max-width: 1120px;
+        height: 64px;
+        margin: 0 auto;
+        padding: 0 24px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+
+      .brand {
+        font-family: var(--mono);
+        font-weight: 700;
+        font-size: 13.5px;
+        color: var(--text);
+        text-decoration: none;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        white-space: nowrap;
+        flex: 1 1 auto;
+        min-width: 0;
+        line-height: 1.5;
+        display: inline-flex;
+        align-items: baseline;
+        gap: 8px;
+      }
+
+      .brand .brand-name { font-weight: 700; font-size: 13.5px; }
+
+      .brand .brand-meta { font-weight: 400; color: var(--muted); font-size: 11px; letter-spacing: 0.12em; }
+
+      .brand:hover { color: var(--blue); }
+
+      nav.primary-nav ul {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      nav.primary-nav a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 40px;
+        padding: 8px 14px;
+        font-family: var(--mono);
+        font-size: 13px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted);
+        text-decoration: none;
+        border-radius: 6px;
+      }
+
+      nav.primary-nav a:hover { color: var(--text); }
+
+      nav.primary-nav a.active {
+        color: var(--text);
+        box-shadow: inset 0 -2px 0 var(--green);
+      }
+
+      .nav-toggle {
+        display: none;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        align-items: center;
+        justify-content: center;
+        background: transparent;
+        border: 1px solid var(--card-border);
+        border-radius: 8px;
+        cursor: pointer;
+      }
+
+      .nav-toggle .bars {
+        display: block;
+        width: 20px;
+        height: 2px;
+        background: var(--text);
+        position: relative;
+      }
+
+      .nav-toggle .bars::before,
+      .nav-toggle .bars::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        width: 20px;
+        height: 2px;
+        background: var(--text);
+      }
+
+      .nav-toggle .bars::before { top: -6px; }
+      .nav-toggle .bars::after { top: 6px; }
+
+      @media (max-width: 900px) {
+        .brand { font-size: 11.5px; white-space: normal; line-height: 1.5; letter-spacing: 0.12em; }
+        .brand .brand-name { font-size: 11.5px; }
+        .brand .brand-meta { font-size: 9.5px; letter-spacing: 0.1em; }
+
+        .nav-toggle { display: inline-flex; }
+
+        nav.primary-nav {
+          display: none;
+          position: absolute;
+          top: 64px;
+          left: 0;
+          right: 0;
+          background: #0a1728;
+          border-bottom: 1px solid var(--card-border);
+          box-shadow: 0 18px 32px rgba(0, 0, 0, 0.45);
+          padding: 10px 16px 16px;
+        }
+
+        header.site-nav.menu-open { background: var(--header-frost); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+        nav.primary-nav.open { display: block; }
+
+        nav.primary-nav ul {
+          flex-direction: column;
+          align-items: stretch;
+          gap: 2px;
+        }
+
+        nav.primary-nav a {
+          width: 100%;
+          min-height: 44px;
+          padding: 10px 12px;
+        }
+
+        nav.primary-nav a.active { box-shadow: inset 2px 0 0 var(--green); }
+      }
+
+      /* ---------- Layout ---------- */
+      .wrap {
+        max-width: 920px;
+        margin: 0 auto;
+        padding: 0 24px;
+      }
+
+      /* ---------- Breadcrumb ---------- */
+      .breadcrumb {
+        padding: 28px 0 0;
+      }
+
+      .breadcrumb ol {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        font-family: var(--mono);
+        font-size: 12.5px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .breadcrumb a {
+        color: var(--muted);
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        min-height: 32px;
+        padding: 4px 2px;
+      }
+
+      .breadcrumb a:hover { color: var(--blue); }
+
+      .breadcrumb .sep { color: var(--muted); opacity: 0.6; }
+
+      .breadcrumb [aria-current="page"] { color: var(--text); }
+
+      /* ---------- Page head ---------- */
+      .page-head { padding: 30px 0 8px; }
+
+      .intro {
+        font-size: 19px;
+        line-height: 1.6;
+        color: var(--muted);
+        max-width: 640px;
+        margin: 0;
+      }
+
+      /* ---------- Entries: flat list of boxes, one per article or series ---------- */
+      .entries { padding: 44px 0 0; }
+
+      .entry-card {
+        background: var(--card);
+        border: 1px solid var(--card-border);
+        border-radius: 12px;
+        padding: 30px 32px 28px;
+        margin-bottom: 24px;
+      }
+
+      .entry-card .tech-label {
+        font-family: var(--mono);
+        font-size: 12px;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+        margin: 0 0 10px;
+      }
+
+      .entry-card .card-label {
+        font-family: var(--mono);
+        font-size: 12px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--blue);
+        margin: 0 0 12px;
+      }
+
+      .entry-card h2 {
+        font-family: var(--sans);
+        font-size: 24px;
+        line-height: 1.3;
+        letter-spacing: -0.01em;
+        margin: 0 0 12px;
+        font-weight: 700;
+        color: var(--text);
+      }
+
+      .entry-card h2 a {
+        color: var(--text);
+        text-decoration: none;
+      }
+
+      .entry-card h2 a:hover { color: var(--blue); }
+
+      .series-desc {
+        color: var(--muted);
+        margin: 0 0 24px;
+        max-width: 620px;
+      }
+
+      .parts-list {
+        list-style: none;
+        margin: 0 0 24px;
+        padding: 0;
+        border-top: 1px solid var(--card-border);
+      }
+
+      .parts-list li {
+        display: flex;
+        align-items: baseline;
+        gap: 16px;
+        padding: 12px 2px;
+        border-bottom: 1px solid var(--card-border);
+      }
+
+      .parts-list .part-no {
+        font-family: var(--mono);
+        font-size: 12.5px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--green);
+        white-space: nowrap;
+        min-width: 58px;
+      }
+
+      .parts-list .part-title { color: var(--text); }
+
+      .card-foot {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+      }
+
+      .last-reviewed {
+        font-family: var(--mono);
+        font-size: 12.5px;
+        letter-spacing: 0.05em;
+        color: var(--muted);
+        margin: 0;
+      }
+
+      .series-link {
+        display: inline-flex;
+        align-items: center;
+        min-height: 40px;
+        padding: 8px 4px;
+        font-family: var(--mono);
+        font-size: 13px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--blue);
+        text-decoration: none;
+      }
+
+      .series-link:hover { color: var(--green); }
+
+      /* ---------- Footer ---------- */
+      footer {
+        margin-top: 96px;
+        border-top: 1px solid var(--card-border);
+      }
+
+      .footer-inner {
+        max-width: 920px;
+        margin: 0 auto;
+        padding: 30px 24px 44px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px 24px;
+        font-size: 14.5px;
+        color: var(--muted);
+      }
+
+      .footer-inner p { margin: 0; }
+
+      .footer-inner a {
+        color: var(--muted);
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        min-height: 32px;
+        padding: 4px 2px;
+      }
+
+      .footer-inner a:hover { color: var(--blue); }
+
+      .footer-inner .byline a { color: var(--text); }
+
+      @media (max-width: 640px) {
+        .intro { font-size: 17.5px; }
+        .entry-card { padding: 24px 20px 22px; }
+        .entry-card h2 { font-size: 21px; }
+        .parts-list li { gap: 12px; }
+        .page-head { padding-top: 22px; }
+        .entries { padding-top: 36px; }
+      }
+
+      @media (max-width: 560px) {
+        .brand { font-size: 10.5px; line-height: 1.5; letter-spacing: 0.1em; }
+        .brand .brand-name { font-size: 10.5px; }
+        .brand .brand-meta { font-size: 8.5px; letter-spacing: 0.08em; }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        html { scroll-behavior: auto; }
+        header.site-nav { transition: none; }
+      }
+    </style>
+  </head>
+  <body id="top">
+    <div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
+
+    <header class="site-nav" id="siteNav">
+      <div class="nav-inner">
+        <a class="brand" href="https://www.viveknagarajan.com/"><span class="brand-name">Vivek Nagarajan</span><span class="brand-meta">· Engineering Leader</span></a>
+        <button class="nav-toggle" id="navToggle" type="button" aria-expanded="false" aria-controls="primaryNav" aria-label="Toggle navigation menu">
+          <span class="bars" aria-hidden="true"></span>
+        </button>
+        <nav class="primary-nav" id="primaryNav" aria-label="Primary">
+          <ul>
+            <li><a href="https://www.viveknagarajan.com/">About Me</a></li>
+            <li><a href="#top" class="active" aria-current="page">Writing</a></li>
+          </ul>
+        </nav>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <ol>
+          <li><a href="https://www.viveknagarajan.com/">Home</a></li>
+          <li class="sep" aria-hidden="true">&gt;</li>
+          <li><span aria-current="page">Writing</span></li>
+        </ol>
+      </nav>
+
+      <div class="page-head">
+        <p class="intro">I write about the technology I build with — what it does, how it works, and what I learned building on it.</p>
+      </div>
+
+      <!-- Flat list of entries: one box per article or series, no grouping
+           headings. Each box carries its technology as a small label.
+           Future articles and series each get their own box here, in the
+           same style. -->
+      <section class="entries" aria-label="Published writing">
+        <article class="entry-card">
+          <p class="tech-label">Azure · Microsoft Foundry</p>
+          <p class="card-label">Series</p>
+          <h2><a href="/writing/azure/microsoft-foundry/toolbox-demystified/">Microsoft Foundry Toolbox – Demystified</a></h2>
+          <p class="series-desc">A Toolbox is a named, curated set of tools inside a Foundry project, exposed as a single MCP endpoint.</p>
+
+          <ul class="parts-list">
+            <li><span class="part-no">Part 1</span><span class="part-title">The Idea</span></li>
+            <li><span class="part-no">Part 2</span><span class="part-title">Inside the Toolbox</span></li>
+            <li><span class="part-no">Part 3</span><span class="part-title">Who Can Do What</span></li>
+            <li><span class="part-no">Part 4</span><span class="part-title">Discovery, Guardrails and Invocation</span></li>
+          </ul>
+
+          <div class="card-foot">
+            <p class="last-reviewed">Last reviewed December 2026</p>
+            <a class="series-link" href="/writing/azure/microsoft-foundry/toolbox-demystified/">View the series →</a>
+          </div>
+        </article>
+      </section>
+    </main>
+
+    <footer>
+      <div class="footer-inner">
+        <p class="byline">By <a href="https://www.linkedin.com/in/vivek-nagarajan-92801236/">Vivek Nagarajan</a></p>
+        <p>Views are my own</p>
+        <p><a href="https://www.linkedin.com/in/vivek-nagarajan-92801236/">LinkedIn</a></p>
+      </div>
+    </footer>
+
+    <script>
+      (function () {
+        var header = document.getElementById("siteNav");
+        var progress = document.getElementById("scrollProgress");
+        var toggle = document.getElementById("navToggle");
+        var nav = document.getElementById("primaryNav");
+
+        function onScroll() {
+          var y = window.scrollY || window.pageYOffset;
+          if (y > 24) {
+            header.classList.add("scrolled");
+          } else {
+            header.classList.remove("scrolled");
+          }
+          var doc = document.documentElement;
+          var max = doc.scrollHeight - window.innerHeight;
+          var pct = max > 0 ? (y / max) * 100 : 0;
+          progress.style.width = pct + "%";
+        }
+
+        window.addEventListener("scroll", onScroll, { passive: true });
+        window.addEventListener("resize", onScroll);
+        onScroll();
+
+        toggle.addEventListener("click", function () {
+          var open = nav.classList.toggle("open");
+          header.classList.toggle("menu-open", open);
+          toggle.setAttribute("aria-expanded", open ? "true" : "false");
+        });
+
+        nav.addEventListener("click", function (event) {
+          if (event.target.closest("a")) {
+            nav.classList.remove("open");
+            header.classList.remove("menu-open");
+            toggle.setAttribute("aria-expanded", "false");
+          }
+        });
+
+        window.addEventListener("resize", function () {
+          if (window.innerWidth > 900) {
+            nav.classList.remove("open");
+            header.classList.remove("menu-open");
+            toggle.setAttribute("aria-expanded", "false");
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>
