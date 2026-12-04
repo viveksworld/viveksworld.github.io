@@ -295,24 +295,17 @@
       /* Footer */
       footer {
         margin-top: 4rem;
-        padding-top: 1.5rem;
         border-top: 1px solid var(--card-border);
+      }
+      .footer-inner {
+        display: flex;
+        justify-content: space-between;
+        gap: 14px;
+        flex-wrap: wrap;
         color: var(--muted);
         font-size: 0.875rem;
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.5rem 1.5rem;
-        justify-content: space-between;
+        padding: 26px 0;
       }
-      footer a {
-        color: var(--muted);
-        text-decoration: none;
-        display: inline-flex;
-        align-items: center;
-        min-height: 2.25rem;
-      }
-      footer a:hover { color: var(--blue); }
-      footer p { margin: 0; display: inline-flex; align-items: center; min-height: 2.25rem; gap: 0.35rem; }
 
       @media (max-width: 560px) {
         .wrap { padding: 1.25rem 1.125rem 3rem; }
@@ -401,8 +394,7 @@
       </main>
 
       <footer>
-        <p>© 2026 <a href="https://www.linkedin.com/in/vivek-nagarajan-92801236/" target="_blank" rel="noopener">Vivek Nagarajan</a></p>
-        <p>Views are my own.</p>
+        <div class="footer-inner"><span>© 2026 Vivek Nagarajan</span><span>Views are my own.</span></div>
       </footer>
 
     </div>
