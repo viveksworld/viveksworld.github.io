@@ -716,7 +716,7 @@
         <h2 class="sec-label">05 · Toolbox MCP Server, One Endpoint</h2>
         <p>Because the Toolbox is an MCP server, callers interact with it using standard MCP operations. The full conversation is three JSON-RPC calls against the same address:</p>
         <div class="stack" style="margin:1.4rem 0">
-          <div class="mini"><strong><code>initialize</code> — open the session.</strong><br>Opens the MCP session and agrees the protocol version and capabilities. <strong><code>initialize</code> is required</strong>: if you skip initialization, subsequent calls fail. Send it first, before anything else.</div>
+          <div class="mini"><strong><code>initialize</code> — open the session.</strong><br>Opens the MCP session and agrees the protocol version and capabilities.</div>
           <div class="mini"><strong><code>tools/list</code> — enumerate the Toolbox.</strong><br>Returns the tools in the Toolbox, with each tool's name, description, and input schema.</div>
           <div class="mini"><strong><code>tools/call</code> — invoke one tool.</strong><br>Calls a named tool with the arguments its schema requires, and returns the result.</div>
         </div>
